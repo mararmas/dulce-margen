@@ -1,7 +1,32 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { descargarPresupuestoPdf } from '../utils/presupuestoPdf';
 import logoPatisserie from '../assets/logoPatisserie.png';
 import { imagenUrlADataUrl } from '../utils/imagenADataUrl';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+
+async function pdfBlobAImagenPngBlob(pdfBlob, escala = 2) {
+  const arrayBuffer = await pdfBlob.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pagina = await pdf.getPage(1);
+  const viewport = pagina.getViewport({ scale: escala });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+
+  const ctx = canvas.getContext('2d');
+  await pagina.render({ canvasContext: ctx, viewport }).promise;
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('No se pudo convertir el PDF a imagen.'));
+    }, 'image/png');
+  });
+}
 
 function PrecioFinal({ insumos, recetas }) {
   const listaTortas = [...new Set(recetas.map((r) => r.producto))];
@@ -12,9 +37,13 @@ function PrecioFinal({ insumos, recetas }) {
   const [porcentajeExtra, setPorcentajeExtra] = useState(10);
 
   // Consumo eléctrico (horno / anafe)
-  const [potenciaKw, setPotenciaKw] = useState(1.8); // Ej: 1.8 kW
-  const [horasUso, setHorasUso] = useState(1); // Ej: 1 hora
-  const [precioKwh, setPrecioKwh] = useState(150); // $/kWh (ajustable)
+  const [potenciaKw, setPotenciaKw] = useState(1.8);
+  const [horasUso, setHorasUso] = useState(1);
+  const [precioKwh, setPrecioKwh] = useState(150);
+
+  const [enviando, setEnviando] = useState(false);
+  const [estadoEnvio, setEstadoEnvio] = useState('');
+  const bloqueandoRef = useRef(false);
 
   const tortaActual = listaTortas.includes(tortaElegida)
     ? tortaElegida
@@ -35,6 +64,74 @@ function PrecioFinal({ insumos, recetas }) {
   const costoBase = costoIngredientes + costoEnergia;
   const conMultiplicador = costoBase * Number(multiplicador);
   const precioFinal = conMultiplicador * (1 + Number(porcentajeExtra) / 100);
+
+  async function handleEnviarPresupuesto() {
+    if (!tortaActual || bloqueandoRef.current) return;
+    bloqueandoRef.current = true;
+    setEnviando(true);
+    setEstadoEnvio('');
+
+    try {
+      let logoDataUrl = '';
+      try {
+        logoDataUrl = await imagenUrlADataUrl(logoPatisserie);
+      } catch {
+        logoDataUrl = '';
+      }
+
+      const marca = {
+        instagram: '@mmepatisseriebymeri',
+        telefono: '11 7112-7334',
+        logoDataUrl,
+        logoFormato: 'PNG',
+      };
+
+      const pdfBlob = await descargarPresupuestoPdf({
+        torta: tortaActual,
+        precioFinal,
+        marca,
+        devolverBlob: true,
+      });
+
+      const nombreSlug = tortaActual
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+
+      const nombreImagen = `presupuesto-${nombreSlug || 'patisserie'}.png`;
+      const pngBlob = await pdfBlobAImagenPngBlob(pdfBlob, 2);
+      const archivoPng = new File([pngBlob], nombreImagen, { type: 'image/png' });
+
+      if (navigator.canShare && navigator.canShare({ files: [archivoPng] })) {
+        await navigator.share({
+          title: `Presupuesto ${tortaActual}`,
+          files: [archivoPng],
+        });
+        setEstadoEnvio('Imagen lista para compartir.');
+        return;
+      }
+
+      // En PC (sin soporte de compartir archivos), descarga el PNG directo (no link)
+      const url = URL.createObjectURL(archivoPng);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = nombreImagen;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      URL.revokeObjectURL(url);
+      setEstadoEnvio('Imagen PNG descargada para adjuntar en WhatsApp o correo.');
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        setEstadoEnvio('No se pudo preparar la imagen del presupuesto.');
+      }
+    } finally {
+      setEnviando(false);
+      bloqueandoRef.current = false;
+    }
+  }
 
   return (
     <div>
@@ -147,32 +244,16 @@ function PrecioFinal({ insumos, recetas }) {
         </table>
       </div>
 
-     <button
+      <button
         type="button"
         className="btn-pdf-presupuesto"
-        disabled={!tortaActual}
-        onClick={async () => {
-          let logoDataUrl = '';
-          try {
-            logoDataUrl = await imagenUrlADataUrl(logoPatisserie);
-          } catch {
-            logoDataUrl = '';
-          }
-
-          await descargarPresupuestoPdf({
-            torta: tortaActual,
-            precioFinal,
-            marca: {
-              instagram: '@mmepatisseriebymeri',
-              telefono: '11 7112-7334',
-              logoDataUrl,
-              logoFormato: 'PNG',
-            },
-          });
-        }}
+        disabled={!tortaActual || enviando}
+        onClick={handleEnviarPresupuesto}
       >
-        Descargar presupuesto PDF
+        {enviando ? 'Preparando imagen...' : 'Enviar presupuesto'}
       </button>
+
+      {estadoEnvio && <p className="app-cargando">{estadoEnvio}</p>}
     </div>
   );
 }
