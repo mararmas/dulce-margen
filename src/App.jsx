@@ -220,7 +220,7 @@ function App() {
 
   return (
     <div className="app-contenedor">
-      <h1 className="app-titulo">🧁 Calculadora de Tortas</h1>
+      <h1 className="app-titulo">🧁 Dulce Margen</h1>
 
       {errorMsg && <p className="app-error">{errorMsg}</p>}
 

@@ -12,34 +12,80 @@
   --danger-bg: #fef2f2;
   --danger-border: #fca5a5;
   --danger-text: #b91c1c;
-  --shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --header-bg: #16171d;
+  --shadow: 0 -2px 12px rgba(0, 0, 0, 0.08);
+  --sans: 'Plus Jakarta Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Fraunces', Georgia, 'Times New Roman', serif;
   font: 16px/1.45 var(--sans);
-  color-scheme: light dark;
+  color-scheme: light;
   color: var(--text);
   background: var(--bg);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --danger-bg: rgba(185, 28, 28, 0.16);
-    --danger-border: rgba(248, 113, 113, 0.4);
-    --danger-text: #fca5a5;
-  }
-}
-
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; overflow-x: clip; }
+body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--text); }
 h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 
 /* Contenedor y estados */
 .app-contenedor { max-width: 800px; margin: 0 auto; padding: 14px 14px 96px; }
-.app-titulo { text-align: center; font-size: clamp(1.5rem, 5vw, 2.2rem); }
+
+/* Título con fondo oscuro + degradado en texto e icono claro */
+.app-titulo {
+  text-align: center;
+  font-family: var(--display);
+  font-size: clamp(1.55rem, 5.5vw, 2.25rem);
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: -0.025em;
+  background:
+    linear-gradient(135deg, #fff5f9 15%, #f9a8d4 100%) text,
+    linear-gradient(135deg, #2a1422 0%, #4a1936 100%);
+  -webkit-background-clip: text, border-box;
+  background-clip: text, border-box;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  border: 1px solid rgba(214, 51, 132, 0.35);
+  border-radius: 16px;
+  padding: 14px 18px;
+  margin: 4px 0 18px;
+  box-shadow: 0 8px 22px rgba(74, 25, 54, 0.16);
+}
+/* Si en tu navegador el degradado en el emoji se ve raro, envolvé "Dulce Margen" en <span class="marca-gradiente"> */
+.app-titulo .marca-gradiente {
+  background: linear-gradient(135deg, #ffffff 20%, #f472b6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* Encabezado delicado para Insumos, Recetas y Precio Final */
+.app-contenedor h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-h);
+  background: color-mix(in srgb, var(--rosa) 7%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--rosa) 22%, var(--border));
+  border-radius: 999px;
+  padding: 7px 14px;
+  margin: 0 0 16px;
+}
+
+.app-contenedor h2::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rosa);
+  flex-shrink: 0;
+}
+
 .app-cargando { text-align: center; color: var(--text); }
 .app-error { color: var(--danger-text); background: var(--danger-bg); padding: 10px; border-radius: 10px; }
 
@@ -58,7 +104,10 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
   min-width: 0;
 }
 
-#root :is(input, select):focus { outline: 2px solid color-mix(in srgb, var(--rosa) 35%, transparent); border-color: var(--rosa); }
+#root :is(input, select):focus {
+  outline: 2px solid color-mix(in srgb, var(--rosa) 30%, transparent);
+  border-color: var(--rosa);
+}
 
 #root button {
   background: var(--bg);
@@ -73,12 +122,25 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 #root button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Variantes de botones */
-#root .form-fila button[type="submit"] { background: var(--rosa); border-color: var(--rosa); color: #fff; }
+#root .form-fila button[type="submit"] {
+  background: var(--rosa);
+  border-color: var(--rosa);
+  color: #fff;
+}
 #root .form-fila button[type="submit"]:hover:not(:disabled) { background: var(--rosa-hover); }
-#root .recetas-nueva-torta button[type="submit"] { background: var(--accent-bg); border-color: var(--accent-border); }
+#root .recetas-nueva-torta button[type="submit"] {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: #581c87;
+}
 #root :is(.col-acciones, .acciones-stack) button {
-  background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text);
-  min-height: 0; padding: 6px 10px; font-size: 12px; border-radius: 8px;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+  min-height: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 8px;
 }
 
 /* Formularios y cabeceras */
@@ -106,16 +168,36 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 
 /* Barra inferior */
 .barra-inferior {
-  position: fixed; inset: auto 0 0 0; display: flex; background: var(--bg);
-  border-top: 1px solid var(--border); box-shadow: var(--shadow); z-index: 1000;
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  z-index: 1000;
   padding-bottom: env(safe-area-inset-bottom);
 }
 #root .barra-inferior button {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
-  min-height: 0; border: 0; border-top: 3px solid transparent; border-radius: 0;
-  background: none; padding: 9px 4px; font-size: 12px; color: var(--text); transform: none;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 0;
+  border: 0;
+  border-top: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 9px 4px;
+  font-size: 12px;
+  color: var(--text);
+  transform: none;
 }
-#root .barra-inferior button.activa { color: var(--rosa); border-top-color: var(--rosa); font-weight: 700; }
+#root .barra-inferior button.activa {
+  color: var(--rosa);
+  border-top-color: var(--rosa);
+  font-weight: 700;
+}
 .barra-icono { font-size: 20px; }
 
 @media (max-width: 480px) {
