@@ -1,32 +1,7 @@
 import { useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { descargarPresupuestoPdf } from '../utils/presupuestoPdf';
 import logoPatisserie from '../assets/logoPatisserie.png';
 import { imagenUrlADataUrl } from '../utils/imagenADataUrl';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
-
-async function pdfBlobAImagenPngBlob(pdfBlob, escala = 2) {
-  const arrayBuffer = await pdfBlob.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const pagina = await pdf.getPage(1);
-  const viewport = pagina.getViewport({ scale: escala });
-
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(viewport.width);
-  canvas.height = Math.ceil(viewport.height);
-
-  const ctx = canvas.getContext('2d');
-  await pagina.render({ canvasContext: ctx, viewport }).promise;
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error('No se pudo convertir el PDF a imagen.'));
-    }, 'image/png');
-  });
-}
 
 function PrecioFinal({ insumos, recetas }) {
   const listaTortas = [...new Set(recetas.map((r) => r.producto))];
@@ -93,6 +68,10 @@ function PrecioFinal({ insumos, recetas }) {
         devolverBlob: true,
       });
 
+      if (!(pdfBlob instanceof Blob) || pdfBlob.size === 0) {
+        throw new Error('PDF vacío');
+      }
+
       const nombreSlug = tortaActual
         .toLowerCase()
         .normalize('NFD')
@@ -100,43 +79,29 @@ function PrecioFinal({ insumos, recetas }) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
 
-      let archivoParaCompartir = null;
+      const nombreArchivo = `presupuesto-${nombreSlug || 'patisserie'}.pdf`;
+      const archivoPdf = new File([pdfBlob], nombreArchivo, {
+        type: 'application/pdf',
+      });
 
-      try {
-        const pngBlob = await pdfBlobAImagenPngBlob(pdfBlob, 2);
-        archivoParaCompartir = new File(
-          [pngBlob],
-          `presupuesto-${nombreSlug || 'patisserie'}.png`,
-          { type: 'image/png' }
-        );
-      } catch {
-        // Si el worker de pdfjs falla en el celular, usamos el PDF original como respaldo
-        archivoParaCompartir = new File(
-          [pdfBlob],
-          `presupuesto-${nombreSlug || 'patisserie'}.pdf`,
-          { type: 'application/pdf' }
-        );
-      }
-
-      if (navigator.canShare && navigator.canShare({ files: [archivoParaCompartir] })) {
+      if (navigator.canShare && navigator.canShare({ files: [archivoPdf] })) {
         await navigator.share({
-          title: `Presupuesto ${tortaActual}`,
-          files: [archivoParaCompartir],
+          files: [archivoPdf],
         });
         setEstadoEnvio('Listo para compartir.');
         return;
       }
 
       // Fallback si el navegador no soporta compartir archivos
-      const url = URL.createObjectURL(archivoParaCompartir);
+      const url = URL.createObjectURL(archivoPdf);
       const enlace = document.createElement('a');
       enlace.href = url;
-      enlace.download = archivoParaCompartir.name;
+      enlace.download = nombreArchivo;
       document.body.appendChild(enlace);
       enlace.click();
       enlace.remove();
       URL.revokeObjectURL(url);
-      setEstadoEnvio('Archivo descargado para adjuntar en WhatsApp o correo.');
+      setEstadoEnvio('PDF descargado para adjuntar en WhatsApp o correo.');
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setEstadoEnvio('No se pudo preparar el presupuesto.');

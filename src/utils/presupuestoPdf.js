@@ -159,7 +159,7 @@ export async function descargarPresupuestoPdf({
 
   doc.setTextColor(42, 20, 34);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(24);
+  doc.setFontSize(18);
   doc.text(formatoMonto(monto), 530, 310, { align: 'right' });
 
   // 4. Seña y saldo
