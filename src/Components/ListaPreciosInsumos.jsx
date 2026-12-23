@@ -95,71 +95,71 @@ function ListaPreciosInsumos({
     <div>
       <h2>Insumos (Lista de precios)</h2>
 
-      <form
-        onSubmit={guardarInsumo}
-        style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}
-      >
+      <form onSubmit={guardarInsumo} className="form-fila">
         <input
           type="text"
           placeholder="Insumo (ej: Manteca)"
           value={nombreInsumo}
           onChange={(e) => setNombreInsumo(e.target.value)}
-          style={{ flex: '1 1 160px' }}
         />
         <input
           type="number"
           placeholder="Presentación (g/ml/unid)"
           value={presentacion}
           onChange={(e) => setPresentacion(e.target.value)}
-          style={{ flex: '1 1 160px' }}
         />
         <input
           type="number"
           placeholder="Precio total ($)"
           value={precio}
           onChange={(e) => setPrecio(e.target.value)}
-          style={{ flex: '1 1 160px' }}
         />
-        <button type="submit" disabled={guardando} style={{ flex: '1 1 140px' }}>
+        <button type="submit" disabled={guardando}>
           {editandoId ? 'Guardar cambios' : 'Agregar Insumo'}
         </button>
         {editandoId && (
-          <button type="button" onClick={cancelarEdicion} style={{ flex: '0 0 auto' }}>
+          <button type="button" onClick={cancelarEdicion}>
             Cancelar
           </button>
         )}
       </form>
 
-      <div style={{ width: '100%', overflowX: 'auto' }}>
-        <table
-          border="1"
-          cellPadding="8"
-          style={{ width: '100%', minWidth: '520px', borderCollapse: 'collapse' }}
-        >
+      <div className="tabla-wrap">
+        <table className="tabla-responsive">
           <thead>
             <tr>
               <th>Insumo</th>
-              <th>Presentación</th>
-              <th>Precio ($)</th>
-              <th>Precio unitario ($)</th>
-              <th>Acciones</th>
+              <th className="col-importe">Precios</th>
+              <th className="col-acciones">Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {insumos.map((item) => (
-              <tr key={item.id}>
-                <td>{item.nombre}</td>
-                <td>{item.presentacion}</td>
-                <td>${item.precio}</td>
-                <td>${(item.precio / item.presentacion).toFixed(2)}</td>
-                <td style={{ display: 'flex', gap: '6px' }}>
-                  <button onClick={() => iniciarEdicion(item)}>Editar</button>
-                  <button disabled={guardando} onClick={() => eliminarInsumo(item.id)}>
-                    Borrar
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {insumos.map((item) => {
+              const unitario = item.presentacion
+                ? (item.precio / item.presentacion).toFixed(2)
+                : '0.00';
+
+              return (
+                <tr key={item.id}>
+                  <td>
+                    <div><strong>{item.nombre}</strong></div>
+                    <div className="celda-sub">Pres.: {item.presentacion}</div>
+                  </td>
+                  <td className="col-importe">
+                    <div><strong>${item.precio}</strong></div>
+                    <div className="celda-sub">Unit.: ${unitario}</div>
+                  </td>
+                  <td className="col-acciones">
+                    <div className="acciones-stack">
+                      <button onClick={() => iniciarEdicion(item)}>Editar</button>
+                      <button disabled={guardando} onClick={() => eliminarInsumo(item.id)}>
+                        Borrar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

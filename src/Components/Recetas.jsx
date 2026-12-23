@@ -79,23 +79,14 @@ function Recetas({
     <div>
       <h2>Recetas</h2>
 
-      <div
-        style={{
-          display: 'flex',
-          gap: '15px',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 220px' }}>
+      <div className="recetas-cabecera">
+        <div className="recetas-selector">
           <label>
             <strong>Ver receta de: </strong>
           </label>
           <select
             value={tortaActiva}
             onChange={(e) => setTortaActiva(e.target.value)}
-            style={{ flex: 1 }}
           >
             {listaTortas.map((torta) => (
               <option key={torta} value={torta}>
@@ -105,33 +96,23 @@ function Recetas({
           </select>
         </div>
 
-        <form
-          onSubmit={crearTorta}
-          style={{ display: 'flex', gap: '6px', flex: '1 1 240px', flexWrap: 'wrap' }}
-        >
+        <form onSubmit={crearTorta} className="recetas-nueva-torta">
           <input
             type="text"
             placeholder="Nueva torta (ej: Chocotorta)"
             value={nuevaTorta}
             onChange={(e) => setNuevaTorta(e.target.value)}
-            style={{ flex: '1 1 160px' }}
           />
-          <button type="submit" style={{ flex: '0 0 auto' }}>
-            Crear
-          </button>
+          <button type="submit">Crear</button>
         </form>
       </div>
 
       <h3>Receta seleccionada: {tortaActiva}</h3>
 
-      <form
-        onSubmit={agregarIngredienteAReceta}
-        style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}
-      >
+      <form onSubmit={agregarIngredienteAReceta} className="form-fila">
         <select
           value={insumoSeleccionado}
           onChange={(e) => setInsumoSeleccionado(e.target.value)}
-          style={{ flex: '1 1 180px' }}
         >
           <option value="">Elegir ingrediente...</option>
           {insumos.map((i) => (
@@ -145,32 +126,25 @@ function Recetas({
           placeholder="Cantidad (g/ml/unid)"
           value={cantidad}
           onChange={(e) => setCantidad(e.target.value)}
-          style={{ flex: '1 1 150px' }}
         />
-        <button type="submit" disabled={guardando} style={{ flex: '1 1 160px' }}>
+        <button type="submit" disabled={guardando}>
           Agregar a {tortaActiva}
         </button>
       </form>
 
-      <div style={{ width: '100%', overflowX: 'auto' }}>
-        <table
-          border="1"
-          cellPadding="8"
-          style={{ width: '100%', minWidth: '520px', borderCollapse: 'collapse' }}
-        >
+      <div className="tabla-wrap">
+        <table className="tabla-responsive">
           <thead>
             <tr>
               <th>Ingrediente</th>
-              <th>Cantidad</th>
-              <th>Precio unitario ($)</th>
-              <th>Costo ($)</th>
-              <th>Acción</th>
+              <th className="col-importe">Valores</th>
+              <th className="col-acciones">Acción</th>
             </tr>
           </thead>
           <tbody>
             {ingredientesDeLaTorta.length === 0 ? (
               <tr>
-                <td colSpan="5" style={{ textAlign: 'center' }}>
+                <td colSpan="3" style={{ textAlign: 'center' }}>
                   Todavía no cargaste ingredientes para {tortaActiva}.
                 </td>
               </tr>
@@ -183,11 +157,15 @@ function Recetas({
 
                 return (
                   <tr key={fila.id}>
-                    <td>{insumo ? insumo.nombre : 'Eliminado'}</td>
-                    <td>{fila.cantidad}</td>
-                    <td>${precioUnitario.toFixed(2)}</td>
-                    <td>${costo.toFixed(2)}</td>
                     <td>
+                      <div><strong>{insumo ? insumo.nombre : 'Eliminado'}</strong></div>
+                      <div className="celda-sub">Cant.: {fila.cantidad}</div>
+                    </td>
+                    <td className="col-importe">
+                      <div><strong>${costo.toFixed(2)}</strong></div>
+                      <div className="celda-sub">Unit.: ${precioUnitario.toFixed(2)}</div>
+                    </td>
+                    <td className="col-acciones">
                       <button disabled={guardando} onClick={() => eliminarDeReceta(fila.id)}>
                         Borrar
                       </button>
@@ -200,7 +178,7 @@ function Recetas({
         </table>
       </div>
 
-      <h3 style={{ textAlign: 'right', marginTop: '15px' }}>
+      <h3 className="recetas-total">
         Costo total de ingredientes: ${costoTotalTorta.toFixed(2)}
       </h3>
     </div>

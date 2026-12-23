@@ -36,14 +36,13 @@ function PrecioFinal({ insumos, recetas }) {
     <div>
       <h2>Precio Final</h2>
 
-      <div style={{ marginBottom: '16px' }}>
+      <div className="precio-selector-wrap">
         <label>
           <strong>Elegir torta: </strong>
         </label>
         <select
           value={tortaActual}
           onChange={(e) => setTortaElegida(e.target.value)}
-          style={{ width: '100%', maxWidth: '360px' }}
         >
           {listaTortas.map((torta) => (
             <option key={torta} value={torta}>
@@ -53,15 +52,8 @@ function PrecioFinal({ insumos, recetas }) {
         </select>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '12px',
-          marginBottom: '20px',
-        }}
-      >
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <div className="precio-grid">
+        <label className="precio-campo">
           <span>Multiplicador (ej: 2 = x2)</span>
           <input
             type="number"
@@ -71,7 +63,7 @@ function PrecioFinal({ insumos, recetas }) {
           />
         </label>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <label className="precio-campo">
           <span>Extra / Margen (%)</span>
           <input
             type="number"
@@ -81,7 +73,7 @@ function PrecioFinal({ insumos, recetas }) {
           />
         </label>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <label className="precio-campo">
           <span>Horno / Anafe (kW)</span>
           <input
             type="number"
@@ -91,7 +83,7 @@ function PrecioFinal({ insumos, recetas }) {
           />
         </label>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <label className="precio-campo">
           <span>Tiempo de uso (horas)</span>
           <input
             type="number"
@@ -101,7 +93,7 @@ function PrecioFinal({ insumos, recetas }) {
           />
         </label>
 
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <label className="precio-campo">
           <span>Precio kWh ($)</span>
           <input
             type="number"
@@ -112,30 +104,28 @@ function PrecioFinal({ insumos, recetas }) {
         </label>
       </div>
 
-      <div style={{ width: '100%', overflowX: 'auto' }}>
-        <table border="1" cellPadding="8" style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div className="tabla-wrap">
+        <table className="tabla-resumen">
           <tbody>
             <tr>
               <td><strong>Ingredientes ({tortaActual || '—'})</strong></td>
-              <td style={{ textAlign: 'right' }}>${costoIngredientes.toFixed(2)}</td>
+              <td>${costoIngredientes.toFixed(2)}</td>
             </tr>
             <tr>
               <td><strong>Horno / Anafe (kWh)</strong></td>
-              <td style={{ textAlign: 'right' }}>${costoEnergia.toFixed(2)}</td>
+              <td>${costoEnergia.toFixed(2)}</td>
             </tr>
             <tr>
               <td><strong>Costo base (ingredientes + energía)</strong></td>
-              <td style={{ textAlign: 'right' }}>${costoBase.toFixed(2)}</td>
+              <td>${costoBase.toFixed(2)}</td>
             </tr>
             <tr>
               <td><strong>Con multiplicador (x{multiplicador})</strong></td>
-              <td style={{ textAlign: 'right' }}>${conMultiplicador.toFixed(2)}</td>
+              <td>${conMultiplicador.toFixed(2)}</td>
             </tr>
             <tr>
               <td><strong>Precio final (+{porcentajeExtra}%)</strong></td>
-              <td style={{ textAlign: 'right' }}>
-                <strong>${precioFinal.toFixed(2)}</strong>
-              </td>
+              <td><strong>${precioFinal.toFixed(2)}</strong></td>
             </tr>
           </tbody>
         </table>

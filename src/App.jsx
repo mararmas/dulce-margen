@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient';
+import './index.css';
 import ListaPreciosInsumos from './Components/ListaPreciosInsumos';
 import Recetas from './Components/Recetas';
 import PrecioFinal from './Components/PrecioFinal';
@@ -218,25 +219,13 @@ function App() {
   }
 
   return (
-    <div
-      style={{
-        maxWidth: '800px',
-        margin: '0 auto',
-        padding: '20px',
-        paddingBottom: '95px',
-        fontFamily: 'sans-serif',
-      }}
-    >
-      <h1 style={{ textAlign: 'center', color: '#333' }}>🧁 Calculadora de Tortas</h1>
+    <div className="app-contenedor">
+      <h1 className="app-titulo">🧁 Calculadora de Tortas</h1>
 
-      {errorMsg && (
-        <p style={{ color: '#b91c1c', background: '#fee2e2', padding: '10px', borderRadius: '8px' }}>
-          {errorMsg}
-        </p>
-      )}
+      {errorMsg && <p className="app-error">{errorMsg}</p>}
 
       {cargando ? (
-        <p style={{ textAlign: 'center', color: '#666' }}>Cargando datos desde Supabase...</p>
+        <p className="app-cargando">Cargando datos desde Supabase...</p>
       ) : (
         <>
           {pestana === 'precios' && (
