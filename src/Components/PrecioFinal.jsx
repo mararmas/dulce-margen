@@ -100,32 +100,46 @@ function PrecioFinal({ insumos, recetas }) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
 
-      const nombreImagen = `presupuesto-${nombreSlug || 'patisserie'}.png`;
-      const pngBlob = await pdfBlobAImagenPngBlob(pdfBlob, 2);
-      const archivoPng = new File([pngBlob], nombreImagen, { type: 'image/png' });
+      let archivoParaCompartir = null;
 
-      if (navigator.canShare && navigator.canShare({ files: [archivoPng] })) {
+      try {
+        const pngBlob = await pdfBlobAImagenPngBlob(pdfBlob, 2);
+        archivoParaCompartir = new File(
+          [pngBlob],
+          `presupuesto-${nombreSlug || 'patisserie'}.png`,
+          { type: 'image/png' }
+        );
+      } catch {
+        // Si el worker de pdfjs falla en el celular, usamos el PDF original como respaldo
+        archivoParaCompartir = new File(
+          [pdfBlob],
+          `presupuesto-${nombreSlug || 'patisserie'}.pdf`,
+          { type: 'application/pdf' }
+        );
+      }
+
+      if (navigator.canShare && navigator.canShare({ files: [archivoParaCompartir] })) {
         await navigator.share({
           title: `Presupuesto ${tortaActual}`,
-          files: [archivoPng],
+          files: [archivoParaCompartir],
         });
-        setEstadoEnvio('Imagen lista para compartir.');
+        setEstadoEnvio('Listo para compartir.');
         return;
       }
 
-      // En PC (sin soporte de compartir archivos), descarga el PNG directo (no link)
-      const url = URL.createObjectURL(archivoPng);
+      // Fallback si el navegador no soporta compartir archivos
+      const url = URL.createObjectURL(archivoParaCompartir);
       const enlace = document.createElement('a');
       enlace.href = url;
-      enlace.download = nombreImagen;
+      enlace.download = archivoParaCompartir.name;
       document.body.appendChild(enlace);
       enlace.click();
       enlace.remove();
       URL.revokeObjectURL(url);
-      setEstadoEnvio('Imagen PNG descargada para adjuntar en WhatsApp o correo.');
+      setEstadoEnvio('Archivo descargado para adjuntar en WhatsApp o correo.');
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setEstadoEnvio('No se pudo preparar la imagen del presupuesto.');
+        setEstadoEnvio('No se pudo preparar el presupuesto.');
       }
     } finally {
       setEnviando(false);
@@ -250,7 +264,7 @@ function PrecioFinal({ insumos, recetas }) {
         disabled={!tortaActual || enviando}
         onClick={handleEnviarPresupuesto}
       >
-        {enviando ? 'Preparando imagen...' : 'Enviar presupuesto'}
+        {enviando ? 'Preparando...' : 'Enviar presupuesto'}
       </button>
 
       {estadoEnvio && <p className="app-cargando">{estadoEnvio}</p>}
