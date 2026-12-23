@@ -235,3 +235,45 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 #root .btn-pdf-presupuesto:hover:not(:disabled) {
   background: var(--rosa-hover);
 }
+
+/* Pantalla de inicio de sesión */
+.login-contenedor {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 18px 14px;
+}
+
+.login-tarjeta {
+  width: 100%;
+  max-width: 400px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 10px 26px rgba(74, 25, 54, 0.08);
+}
+
+.login-subtitulo {
+  margin: 0 0 14px;
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#root .login-btn {
+  margin-top: 4px;
+  background: var(--rosa);
+  border-color: var(--rosa);
+  color: #fff;
+}
+
+#root .login-btn:hover:not(:disabled) {
+  background: var(--rosa-hover);
+}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient';
 import './index.css';
+import LoginScreen from './LoginScreen';
 import ListaPreciosInsumos from './Components/ListaPreciosInsumos';
 import Recetas from './Components/Recetas';
 import PrecioFinal from './Components/PrecioFinal';
@@ -25,13 +26,46 @@ function mapRecetaToDb(item) {
 }
 
 function App() {
+  const [session, setSession] = useState(null);
+  const [revisandoSesion, setRevisandoSesion] = useState(true);
+
   const [pestana, setPestana] = useState('precios');
   const [insumos, setInsumos] = useState([]);
   const [recetas, setRecetas] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Escucha sesión actual y cambios (login / logout)
   useEffect(() => {
+    let montado = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!montado) return;
+      setSession(data.session ?? null);
+      setRevisandoSesion(false);
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession ?? null);
+        if (!nextSession) {
+          setInsumos([]);
+          setRecetas([]);
+          setErrorMsg('');
+        }
+      }
+    );
+
+    return () => {
+      montado = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Carga datos solo cuando hay sesión activa
+  useEffect(() => {
+    if (!session) return;
+
     let cancelado = false;
 
     async function cargarDatos() {
@@ -69,7 +103,14 @@ function App() {
     return () => {
       cancelado = true;
     };
-  }, []);
+  }, [session]);
+
+  async function cerrarSesion() {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setErrorMsg(`No se pudo cerrar sesión: ${error.message}`);
+    }
+  }
 
   // --- Funciones CRUD para INSUMOS ---
   async function agregarInsumo(nuevoInsumo) {
@@ -130,7 +171,6 @@ function App() {
     setRecetas((prev) => prev.filter((r) => r.insumoId !== id));
   }
 
-  // Puente por si ListaPreciosInsumos todavía llama a setInsumos(nuevaLista)
   async function handleSetInsumos(actualizador) {
     const siguiente =
       typeof actualizador === 'function' ? actualizador(insumos) : actualizador;
@@ -205,7 +245,6 @@ function App() {
     setRecetas((prev) => prev.filter((r) => r.id !== id));
   }
 
-  // Puente por si Recetas todavía llama a setRecetas(nuevaLista)
   async function handleSetRecetas(actualizador) {
     const siguiente =
       typeof actualizador === 'function' ? actualizador(recetas) : actualizador;
@@ -218,9 +257,26 @@ function App() {
     }
   }
 
+  if (revisandoSesion) {
+    return (
+      <div className="app-contenedor">
+        <p className="app-cargando">Verificando sesión...</p>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <LoginScreen />;
+  }
+
   return (
     <div className="app-contenedor">
-      <h1 className="app-titulo">🧁 Dulce Margen</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <h1 className="app-titulo">🧁 Dulce Margen</h1>
+        <button type="button" onClick={cerrarSesion}>
+          Cerrar sesión
+        </button>
+      </div>
 
       {errorMsg && <p className="app-error">{errorMsg}</p>}
 
