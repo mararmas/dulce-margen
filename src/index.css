@@ -164,7 +164,25 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 .col-acciones { width: 90px; text-align: center; }
 .acciones-stack { display: flex; flex-direction: column; gap: 4px; }
 .tabla-resumen td:last-child, .recetas-total { text-align: right; white-space: nowrap; }
-.recetas-total { margin-top: 14px; color: var(--text-h); }
+.recetas-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 12px 4px 4px;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recetas-total::before {
+  display: none;
+}
 
 /* Barra inferior */
 .barra-inferior {
