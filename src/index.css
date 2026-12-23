@@ -224,3 +224,14 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
   .col-acciones { width: 80px; }
   .precio-grid { grid-template-columns: 1fr; }
 }
+#root .btn-pdf-presupuesto {
+  width: 100%;
+  margin-top: 14px;
+  background: var(--rosa);
+  border-color: var(--rosa);
+  color: #fff;
+}
+
+#root .btn-pdf-presupuesto:hover:not(:disabled) {
+  background: var(--rosa-hover);
+}

@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { descargarPresupuestoPdf } from '../utils/presupuestoPdf';
+import logoPatisserie from '../assets/logoPatisserie.png';
+import { imagenUrlADataUrl } from '../utils/imagenADataUrl';
 
 function PrecioFinal({ insumos, recetas }) {
   const listaTortas = [...new Set(recetas.map((r) => r.producto))];
@@ -21,7 +24,8 @@ function PrecioFinal({ insumos, recetas }) {
 
   const costoIngredientes = ingredientes.reduce((suma, fila) => {
     const insumo = insumos.find((i) => i.id === fila.insumoId);
-    const unitario = insumo && insumo.presentacion ? insumo.precio / insumo.presentacion : 0;
+    const unitario =
+      insumo && insumo.presentacion ? insumo.precio / insumo.presentacion : 0;
     return suma + unitario * fila.cantidad;
   }, 0);
 
@@ -108,28 +112,67 @@ function PrecioFinal({ insumos, recetas }) {
         <table className="tabla-resumen">
           <tbody>
             <tr>
-              <td><strong>Ingredientes ({tortaActual || '—'})</strong></td>
+              <td>
+                <strong>Ingredientes ({tortaActual || '—'})</strong>
+              </td>
               <td>${costoIngredientes.toFixed(2)}</td>
             </tr>
             <tr>
-              <td><strong>Horno / Anafe (kWh)</strong></td>
+              <td>
+                <strong>Horno / Anafe (kWh)</strong>
+              </td>
               <td>${costoEnergia.toFixed(2)}</td>
             </tr>
             <tr>
-              <td><strong>Costo base (ingredientes + energía)</strong></td>
+              <td>
+                <strong>Costo base (ingredientes + energía)</strong>
+              </td>
               <td>${costoBase.toFixed(2)}</td>
             </tr>
             <tr>
-              <td><strong>Con multiplicador (x{multiplicador})</strong></td>
+              <td>
+                <strong>Con multiplicador (x{multiplicador})</strong>
+              </td>
               <td>${conMultiplicador.toFixed(2)}</td>
             </tr>
             <tr>
-              <td><strong>Precio final (+{porcentajeExtra}%)</strong></td>
-              <td><strong>${precioFinal.toFixed(2)}</strong></td>
+              <td>
+                <strong>Precio final (+{porcentajeExtra}%)</strong>
+              </td>
+              <td>
+                <strong>${precioFinal.toFixed(2)}</strong>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+     <button
+        type="button"
+        className="btn-pdf-presupuesto"
+        disabled={!tortaActual}
+        onClick={async () => {
+          let logoDataUrl = '';
+          try {
+            logoDataUrl = await imagenUrlADataUrl(logoPatisserie);
+          } catch {
+            logoDataUrl = '';
+          }
+
+          await descargarPresupuestoPdf({
+            torta: tortaActual,
+            precioFinal,
+            marca: {
+              instagram: '@mmepatisseriebymeri',
+              telefono: '11 7112-7334',
+              logoDataUrl,
+              logoFormato: 'PNG',
+            },
+          });
+        }}
+      >
+        Descargar presupuesto PDF
+      </button>
     </div>
   );
 }
