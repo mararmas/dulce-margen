@@ -1,209 +1,283 @@
 import { jsPDF } from 'jspdf';
 
-// Toma el color de la esquina del logo para igualar el fondo del encabezado
-function obtenerColorFondoLogo(dataUrl, fallback = [42, 20, 34]) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        const [r, g, b, a] = ctx.getImageData(2, 2, 1, 1).data;
-        if (a < 20) {
-          resolve(fallback);
-        } else {
-          resolve([r, g, b]);
-        }
-      } catch {
-        resolve(fallback);
-      }
-    };
-    img.onerror = () => resolve(fallback);
-    img.src = dataUrl;
+function redondearArribaMil(valor) {
+  const num = Number(valor) || 0;
+  if (num <= 0) return 0;
+  return Math.ceil(num / 1000) * 1000;
+}
+
+function formatearMonedaAr(valor) {
+  const redondeado = redondearArribaMil(valor);
+  return redondeado.toLocaleString('es-AR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 }
 
-// Dibuja el ícono de Instagram en vectorial
-function dibujarIconoInstagram(doc, x, y, size = 10, color = [107, 99, 117]) {
-  doc.setDrawColor(...color);
-  doc.setFillColor(...color);
-  doc.setLineWidth(1);
-  doc.roundedRect(x, y, size, size, size * 0.28, size * 0.28, 'S');
-  doc.circle(x + size / 2, y + size / 2, size * 0.23, 'S');
-  doc.circle(x + size * 0.77, y + size * 0.23, size * 0.075, 'F');
+function formatearFechaHoy() {
+  const hoy = new Date();
+  const dd = String(hoy.getDate()).padStart(2, '0');
+  const mm = String(hoy.getMonth() + 1).padStart(2, '0');
+  const yyyy = hoy.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
 }
 
-function esColorClaro([r, g, b]) {
-  const luminancia = 0.299 * r + 0.587 * g + 0.114 * b;
-  return luminancia > 160;
+function redondearRect(doc, x, y, w, h, r, { fill, stroke, lineWidth = 1 } = {}) {
+  doc.setLineWidth(lineWidth);
+  if (fill) doc.setFillColor(...fill);
+  if (stroke) doc.setDrawColor(...stroke);
+
+  const style = fill && stroke ? 'FD' : fill ? 'F' : 'S';
+  doc.roundedRect(x, y, w, h, r, r, style);
 }
 
 export async function descargarPresupuestoPdf({
-  torta = 'Torta personalizada',
+  torta = '',
+  items = [],
   precioFinal = 0,
-  porciones = '',
-  senaPorcentaje = 50,
+  marca = {},
+  fecha = formatearFechaHoy(),
   validezDias = 7,
   notas = 'Elaboración artesanal a pedido. Consultar disponibilidad de fecha.',
-  marca = {
-    instagram: '@mmepatisseriebymeri',
-    telefono: '', // Ej: '11 1234-5678'
-    logoDataUrl: '',
-    logoFormato: 'PNG',
-    colorFondo: null,
-  },
+  devolverBlob = false,
 }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  const monto = Number(precioFinal) || 0;
-  const sena = (monto * senaPorcentaje) / 100;
-  const saldo = monto - sena;
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margenX = 36;
+  const contentW = pageW - margenX * 2;
 
-  const formatoMonto = (valor) =>
-    `$${valor.toLocaleString('es-AR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+  const bannerColor = [176, 118, 128];
+  const fucsiaBorde = [208, 48, 124];
+  const fucsiaFondo = [253, 245, 249];
+  const grisTexto = [105, 105, 112];
+  const negroTexto = [24, 24, 28];
+  const bordeSuave = [225, 225, 230];
 
-  const fechaHoy = new Date().toLocaleDateString('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+  function dibujarPie() {
+    const pieLineaY = pageH - 68;
+    doc.setDrawColor(...bordeSuave);
+    doc.setLineWidth(1);
+    doc.line(margenX, pieLineaY, pageW - margenX, pieLineaY);
 
-  let colorFondo = marca.colorFondo;
-  if (!colorFondo) {
-    colorFondo = marca.logoDataUrl
-      ? await obtenerColorFondoLogo(marca.logoDataUrl)
-      : [42, 20, 34];
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(...grisTexto);
+    doc.text('Presupuesto generado con Dulce Margen', margenX, pieLineaY + 22);
+
+    const ig = marca.instagram || '@mmepatisseriebymeri';
+    const tel = marca.telefono || '11 7112-7334';
+    doc.text(ig, pageW - margenX, pieLineaY + 22, { align: 'right' });
+    doc.text(`Tel: ${tel}`, pageW - margenX, pieLineaY + 40, { align: 'right' });
   }
 
-  const claro = esColorClaro(colorFondo);
-  const colorTextoSuave = claro ? [92, 68, 82] : [249, 216, 232];
-
-  // 1. Encabezado del mismo color del logo
-  doc.setFillColor(...colorFondo);
-  doc.rect(0, 0, 595, 128, 'F');
-
-  let inicioTextoX = 42;
+  // 1. Banner superior
+  const bannerH = 128;
+  doc.setFillColor(...bannerColor);
+  doc.rect(0, 0, pageW, bannerH, 'F');
 
   if (marca.logoDataUrl) {
     try {
-      const props = doc.getImageProperties(marca.logoDataUrl);
-      const maxAncho = 92;
-      const maxAlto = 92;
-      const ratio = Math.min(maxAncho / props.width, maxAlto / props.height);
-      const ancho = props.width * ratio;
-      const alto = props.height * ratio;
-      const yLogo = 18 + (maxAlto - alto) / 2;
-
-      doc.addImage(marca.logoDataUrl, marca.logoFormato, 42, yLogo, ancho, alto);
-      inicioTextoX = 42 + ancho + 20;
+      doc.addImage(
+        marca.logoDataUrl,
+        marca.logoFormato || 'PNG',
+        margenX,
+        18,
+        92,
+        92
+      );
     } catch {
-      // Si falla la imagen, sigue sin cortar el PDF
+      // Continúa sin logo si falla la carga
     }
   }
 
-  // "PRESUPUESTO COMERCIAL" del mismo color que la fecha (sin Instagram arriba)
-  doc.setTextColor(...colorTextoSuave);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('PRESUPUESTO COMERCIAL', inicioTextoX, 68);
-
-  // Fecha y validez a la derecha
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(...colorTextoSuave);
-  doc.text(`Fecha: ${fechaHoy}`, 553, 56, { align: 'right' });
-  doc.text(`Validez: ${validezDias} días`, 553, 74, { align: 'right' });
-
-  // 2. Detalle del pedido
-  doc.setTextColor(107, 99, 117);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('DETALLE DEL PEDIDO', 42, 168);
-
-  doc.setDrawColor(229, 228, 231);
-  doc.line(42, 178, 553, 178);
-
-  doc.setTextColor(8, 6, 13);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14);
-  doc.text(torta, 42, 208);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  doc.setTextColor(107, 99, 117);
+  doc.setFontSize(13);
+  doc.setTextColor(255, 255, 255);
   doc.text(
-    porciones ? `Presentación: ${porciones} porciones` : 'Presentación: Artesanal a medida',
-    42,
-    229
+    'PRESUPUESTO COMERCIAL',
+    marca.logoDataUrl ? margenX + 114 : margenX,
+    68
   );
 
-  // 3. Caja de precio final
-  doc.setFillColor(253, 246, 249);
-  doc.setDrawColor(214, 51, 132);
-  doc.roundedRect(42, 260, 511, 84, 10, 10, 'FD');
+  doc.setFontSize(11);
+  doc.text(`Fecha: ${fecha}`, pageW - margenX, 54, { align: 'right' });
+  doc.text(`Validez: ${validezDias} días`, pageW - margenX, 74, {
+    align: 'right',
+  });
 
-  doc.setTextColor(107, 99, 117);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text('PRECIO FINAL', 64, 294);
+  // 2. Detalle del pedido (soporta 1 o varias tortas)
+  let y = bannerH + 42;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(...grisTexto);
+  doc.text('DETALLE DEL PEDIDO', margenX, y);
+
+  y += 10;
+  doc.setDrawColor(...bordeSuave);
+  doc.setLineWidth(1);
+  doc.line(margenX, y, pageW - margenX, y);
+
+  y += 28;
+
+  const listaItems =
+    Array.isArray(items) && items.length > 0
+      ? items
+      : [
+          {
+            torta: torta || 'Torta',
+            cantidad: 1,
+            presentacion: 'Artesanal a medida',
+            precioUnitario: null,
+            subtotal: null,
+          },
+        ];
+
+  let sumaSubtotales = 0;
+
+  for (const item of listaItems) {
+    if (y > pageH - 340) {
+      dibujarPie();
+      doc.addPage();
+      y = 56;
+    }
+
+    const cantidad = Number(item.cantidad) || 1;
+    const precioUnitario =
+      typeof item.precioUnitario === 'number'
+        ? item.precioUnitario
+        : typeof item.costoIngredientes === 'number'
+          ? item.costoIngredientes / cantidad
+          : null;
+    const subtotal =
+      typeof item.subtotal === 'number'
+        ? item.subtotal
+        : typeof precioUnitario === 'number'
+          ? precioUnitario * cantidad
+          : null;
+
+    const esMultiple = listaItems.length > 1 || cantidad > 1;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(...negroTexto);
+    doc.text(esMultiple ? `${cantidad}x ${item.torta}` : item.torta, margenX, y);
+
+    if (typeof subtotal === 'number') {
+      const subtotalRedondeado = redondearArribaMil(subtotal);
+      sumaSubtotales += subtotalRedondeado;
+      if (esMultiple) {
+        doc.text(`$${formatearMonedaAr(subtotalRedondeado)}`, pageW - margenX, y, {
+          align: 'right',
+        });
+      }
+    }
+
+    y += 19;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(...grisTexto);
+    const presentacion = item.presentacion || 'Artesanal a medida';
+    const sublinea =
+      typeof precioUnitario === 'number' && esMultiple
+        ? `Presentación: ${presentacion} · Unitario: $${formatearMonedaAr(precioUnitario)}`
+        : `Presentación: ${presentacion}`;
+    doc.text(sublinea, margenX, y);
+
+    y += 28;
+  }
+
+  // Si el bloque de totales no entra antes del pie, pasa a nueva página
+  if (y + 240 > pageH - 68) {
+    dibujarPie();
+    doc.addPage();
+    y = 56;
+  }
+
+  // 3. Caja PRECIO FINAL
+  const totalFinal = redondearArribaMil(
+    Number(precioFinal) > 0 ? Number(precioFinal) : sumaSubtotales
+  );
+
+  const cajaPrecioH = 92;
+  redondearRect(doc, margenX, y, contentW, cajaPrecioH, 12, {
+    fill: fucsiaFondo,
+    stroke: fucsiaBorde,
+    lineWidth: 1.2,
+  });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.text('Incluye elaboración y presentación', 64, 316);
+  doc.setFontSize(11);
+  doc.setTextColor(...grisTexto);
+  doc.text('PRECIO FINAL', margenX + 24, y + 36);
+  doc.text('Incluye elaboración y presentación', margenX + 24, y + 58);
 
-  doc.setTextColor(42, 20, 34);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18);
-  doc.text(formatoMonto(monto), 530, 310, { align: 'right' });
+  doc.setFontSize(22);
+  doc.setTextColor(...negroTexto);
+  doc.text(`$${formatearMonedaAr(totalFinal)}`, pageW - margenX - 24, y + 55, {
+    align: 'right',
+  });
 
-  // 4. Seña y saldo
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(229, 228, 231);
-  doc.roundedRect(42, 368, 245, 76, 8, 8, 'FD');
-  doc.roundedRect(308, 368, 245, 76, 8, 8, 'FD');
+  // 4. Seña 50% y Saldo contra entrega
+  y += cajaPrecioH + 24;
+  const gap = 18;
+  const cardW = (contentW - gap) / 2;
+  const cardH = 82;
+  const sena = totalFinal * 0.5;
+  const saldo = totalFinal - sena;
 
-  doc.setFontSize(9);
-  doc.setTextColor(107, 99, 117);
-  doc.text(`SEÑA (${senaPorcentaje}%) PARA RESERVAR`, 58, 394);
-  doc.text('SALDO CONTRA ENTREGA', 324, 394);
-
-  doc.setFontSize(15);
-  doc.setTextColor(8, 6, 13);
-  doc.text(formatoMonto(sena), 58, 422);
-  doc.text(formatoMonto(saldo), 324, 422);
-
-  // 5. Notas + pie con Dulce Margen (izquierda) e Instagram + Teléfono (derecha)
+  redondearRect(doc, margenX, y, cardW, cardH, 10, {
+    fill: [255, 255, 255],
+    stroke: bordeSuave,
+    lineWidth: 1,
+  });
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.setTextColor(107, 99, 117);
-  const lineasNotas = doc.splitTextToSize(`Notas: ${notas}`, 511);
-  doc.text(lineasNotas, 42, 482);
+  doc.setTextColor(...grisTexto);
+  doc.text('SEÑA (50%) PARA RESERVAR', margenX + 20, y + 28);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.setTextColor(...negroTexto);
+  doc.text(`$${formatearMonedaAr(sena)}`, margenX + 20, y + 58);
 
-  doc.setDrawColor(229, 228, 231);
-  doc.line(42, 775, 553, 775);
+  const card2X = margenX + cardW + gap;
+  redondearRect(doc, card2X, y, cardW, cardH, 10, {
+    fill: [255, 255, 255],
+    stroke: bordeSuave,
+    lineWidth: 1,
+  });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...grisTexto);
+  doc.text('SALDO CONTRA ENTREGA', card2X + 20, y + 28);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.setTextColor(...negroTexto);
+  doc.text(`$${formatearMonedaAr(saldo)}`, card2X + 20, y + 58);
 
-  doc.setFontSize(9);
-  doc.setTextColor(107, 99, 117);
-  doc.text('Presupuesto generado con Dulce Margen', 42, 795);
+  // 5. Notas
+  y += cardH + 28;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...grisTexto);
+  doc.text(`Notas: ${notas}`, margenX, y);
 
-  if (marca.instagram) {
-    const anchoIg = doc.getTextWidth(marca.instagram);
-    const xIg = 553 - anchoIg;
-    dibujarIconoInstagram(doc, xIg - 13, 786.5, 9, [107, 99, 117]);
-    doc.text(marca.instagram, xIg, 795);
-  }
+  // 6. Pie de página
+  dibujarPie();
 
-  if (marca.telefono) {
-    doc.setFontSize(9);
-    doc.setTextColor(107, 99, 117);
-    doc.text(`Tel: ${marca.telefono}`, 553, 811, { align: 'right' });
-  }
+  const blob = doc.output('blob');
+  if (devolverBlob) return blob;
 
-  const nombreArchivo = `presupuesto-${torta.toLowerCase().replace(/\s+/g, '-')}.pdf`;
-  doc.save(nombreArchivo);
+  const sufijo =
+    listaItems.length > 1
+      ? `${listaItems.reduce((acc, i) => acc + (Number(i.cantidad) || 1), 0)}-tortas`
+      : (torta || listaItems[0]?.torta || 'patisserie')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+
+  doc.save(`presupuesto-${sufijo || 'patisserie'}.pdf`);
 }

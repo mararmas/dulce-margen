@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabaseClient';
+import { usePersistedState } from './hooks/usePersistedState';
 import './index.css';
 import LoginScreen from './LoginScreen';
 import ListaPreciosInsumos from './Components/ListaPreciosInsumos';
 import Recetas from './Components/Recetas';
 import PrecioFinal from './Components/PrecioFinal';
 import BarraInferior from './Components/BarraInferior';
+import iconoPastel from './assets/icono-pastel.png';
+import textoDulceMargen from './assets/texto-dulce-margen.png';
 
 function mapRecetaFromDb(row) {
   return {
@@ -25,15 +28,48 @@ function mapRecetaToDb(item) {
   };
 }
 
+function leerCache(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function escribirCache(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignora si el navegador bloquea storage
+  }
+}
+
+function borrarCache(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignora errores de storage
+  }
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [revisandoSesion, setRevisandoSesion] = useState(true);
 
-  const [pestana, setPestana] = useState('precios');
-  const [insumos, setInsumos] = useState([]);
-  const [recetas, setRecetas] = useState([]);
+  const userId = session?.user?.id || 'anon';
+  const pestanaKey = `dulce_margen:${userId}:pestana`;
+  const insumosKey = `dulce_margen:${userId}:insumos`;
+  const recetasKey = `dulce_margen:${userId}:recetas`;
+
+  const [pestana, setPestana] = usePersistedState(pestanaKey, 'precios');
+  const [insumos, setInsumos] = useState(() => leerCache(insumosKey, []));
+  const [recetas, setRecetas] = useState(() => leerCache(recetasKey, []));
   const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const cargoInicialRef = useRef(false);
 
   // Escucha sesión actual y cambios (login / logout)
   useEffect(() => {
@@ -41,17 +77,29 @@ function App() {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!montado) return;
-      setSession(data.session ?? null);
+      const nextSession = data.session ?? null;
+      setSession(nextSession);
+      if (nextSession?.user?.id) {
+        const uid = nextSession.user.id;
+        setInsumos(leerCache(`dulce_margen:${uid}:insumos`, []));
+        setRecetas(leerCache(`dulce_margen:${uid}:recetas`, []));
+      }
       setRevisandoSesion(false);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (_event, nextSession) => {
         setSession(nextSession ?? null);
+        cargoInicialRef.current = false;
+
         if (!nextSession) {
           setInsumos([]);
           setRecetas([]);
           setErrorMsg('');
+        } else {
+          const uid = nextSession.user.id;
+          setInsumos(leerCache(`dulce_margen:${uid}:insumos`, []));
+          setRecetas(leerCache(`dulce_margen:${uid}:recetas`, []));
         }
       }
     );
@@ -62,14 +110,55 @@ function App() {
     };
   }, []);
 
-  // Carga datos solo cuando hay sesión activa
+  // Persiste caché de insumos y recetas por usuario
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    escribirCache(insumosKey, insumos);
+  }, [session?.user?.id, insumosKey, insumos]);
+
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    escribirCache(recetasKey, recetas);
+  }, [session?.user?.id, recetasKey, recetas]);
+
+  // Fuerza guardado antes de ir a segundo plano en móvil/escritorio
+  useEffect(() => {
+    if (!session?.user?.id) return;
+
+    const guardarAntesDeOcultar = () => {
+      if (document.visibilityState === 'hidden') {
+        escribirCache(pestanaKey, pestana);
+        escribirCache(insumosKey, insumos);
+        escribirCache(recetasKey, recetas);
+      }
+    };
+
+    const guardarEnPageHide = () => {
+      escribirCache(pestanaKey, pestana);
+      escribirCache(insumosKey, insumos);
+      escribirCache(recetasKey, recetas);
+    };
+
+    document.addEventListener('visibilitychange', guardarAntesDeOcultar);
+    window.addEventListener('pagehide', guardarEnPageHide);
+
+    return () => {
+      document.removeEventListener('visibilitychange', guardarAntesDeOcultar);
+      window.removeEventListener('pagehide', guardarEnPageHide);
+    };
+  }, [session?.user?.id, pestanaKey, insumosKey, recetasKey, pestana, insumos, recetas]);
+
+  // Carga datos desde Supabase sin borrar lo ya mostrado al volver de segundo plano
   useEffect(() => {
     if (!session) return;
 
     let cancelado = false;
 
     async function cargarDatos() {
-      setCargando(true);
+      const tieneCache = insumos.length > 0 || recetas.length > 0;
+      if (!cargoInicialRef.current && !tieneCache) {
+        setCargando(true);
+      }
       setErrorMsg('');
 
       const [resInsumos, resRecetas] = await Promise.all([
@@ -82,7 +171,9 @@ function App() {
       if (resInsumos.error) {
         setErrorMsg(`Error cargando insumos: ${resInsumos.error.message}`);
       } else {
-        setInsumos(resInsumos.data ?? []);
+        const datosInsumos = resInsumos.data ?? [];
+        setInsumos(datosInsumos);
+        escribirCache(insumosKey, datosInsumos);
       }
 
       if (resRecetas.error) {
@@ -92,9 +183,12 @@ function App() {
             : `Error cargando recetas: ${resRecetas.error.message}`
         );
       } else {
-        setRecetas((resRecetas.data ?? []).map(mapRecetaFromDb));
+        const datosRecetas = (resRecetas.data ?? []).map(mapRecetaFromDb);
+        setRecetas(datosRecetas);
+        escribirCache(recetasKey, datosRecetas);
       }
 
+      cargoInicialRef.current = true;
       setCargando(false);
     }
 
@@ -103,12 +197,19 @@ function App() {
     return () => {
       cancelado = true;
     };
-  }, [session]);
+  }, [session?.user?.id]);
 
   async function cerrarSesion() {
+    const uid = session?.user?.id;
     const { error } = await supabase.auth.signOut();
     if (error) {
       setErrorMsg(`No se pudo cerrar sesión: ${error.message}`);
+      return;
+    }
+    if (uid) {
+      borrarCache(`dulce_margen:${uid}:pestana`);
+      borrarCache(`dulce_margen:${uid}:insumos`);
+      borrarCache(`dulce_margen:${uid}:recetas`);
     }
   }
 
@@ -271,8 +372,26 @@ function App() {
 
   return (
     <div className="app-contenedor">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <h1 className="app-titulo">🧁 Dulce Margen</h1>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 8,
+        }}
+      >
+        <h1 className="app-titulo">
+          <img
+            src={iconoPastel}
+            alt="Dulce Margen"
+            className="app-titulo-icono"
+          />
+          <img
+            src={textoDulceMargen}
+            alt="Dulce Margen"
+            className="app-titulo-texto-img"
+          />
+        </h1>
         <button type="button" onClick={cerrarSesion}>
           Cerrar sesión
         </button>
