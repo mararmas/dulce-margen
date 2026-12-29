@@ -7,8 +7,7 @@ import ListaPreciosInsumos from './Components/ListaPreciosInsumos';
 import Recetas from './Components/Recetas';
 import PrecioFinal from './Components/PrecioFinal';
 import BarraInferior from './Components/BarraInferior';
-import iconoPastel from './assets/icono-pastel.png';
-import textoDulceMargen from './assets/texto-dulce-margen.png';
+import logoDulceMargen from './assets/logo-dulce-margen.jpg';
 
 function mapRecetaFromDb(row) {
   return {
@@ -378,21 +377,21 @@ function App() {
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: 8,
+          minWidth: 0,
         }}
       >
         <h1 className="app-titulo">
           <img
-            src={iconoPastel}
+            src={logoDulceMargen}
             alt="Dulce Margen"
-            className="app-titulo-icono"
-          />
-          <img
-            src={textoDulceMargen}
-            alt="Dulce Margen"
-            className="app-titulo-texto-img"
+            className="app-titulo-banner"
           />
         </h1>
-        <button type="button" onClick={cerrarSesion}>
+        <button
+          type="button"
+          onClick={cerrarSesion}
+          style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+        >
           Cerrar sesión
         </button>
       </div>
@@ -425,7 +424,11 @@ function App() {
           )}
 
           {pestana === 'final' && (
-            <PrecioFinal insumos={insumos} recetas={recetas} />
+            <PrecioFinal
+              insumos={insumos}
+              recetas={recetas}
+              userId={session.user.id}
+            />
           )}
         </>
       )}

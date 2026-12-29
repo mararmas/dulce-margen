@@ -259,8 +259,11 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
             type="number"
             min="1"
             step="1"
+            inputMode="numeric"
             autoComplete="off"
-            name="cantidadTortas"
+            data-lpignore="true"
+            data-form-type="other"
+            name="cant_unidades_torta_x"
             className="precio-cantidad-input"
             value={cantidadAgregar}
             onChange={(e) => setCantidadAgregar(e.target.value)}
