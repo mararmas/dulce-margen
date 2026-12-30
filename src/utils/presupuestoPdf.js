@@ -22,6 +22,15 @@ function formatearFechaHoy() {
   return `${dd}/${mm}/${yyyy}`;
 }
 
+function formatearFechaIso(fechaIso) {
+  if (!fechaIso) return '';
+  const partes = String(fechaIso).split('-');
+  if (partes.length === 3) {
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  }
+  return String(fechaIso);
+}
+
 function redondearRect(doc, x, y, w, h, r, { fill, stroke, lineWidth = 1 } = {}) {
   doc.setLineWidth(lineWidth);
   if (fill) doc.setFillColor(...fill);
@@ -34,6 +43,7 @@ function redondearRect(doc, x, y, w, h, r, { fill, stroke, lineWidth = 1 } = {})
 export async function descargarPresupuestoPdf({
   torta = '',
   items = [],
+  cliente = {},
   precioFinal = 0,
   marca = {},
   fecha = formatearFechaHoy(),
@@ -108,6 +118,32 @@ export async function descargarPresupuestoPdf({
 
   // 2. Detalle del pedido (soporta 1 o varias tortas)
   let y = bannerH + 42;
+
+  const nombreCliente = String(cliente?.nombre || '').trim();
+  const telefonoCliente = String(cliente?.telefono || '').trim();
+  const direccionCliente = String(cliente?.direccion || '').trim();
+  const fechaEntregaCliente = formatearFechaIso(cliente?.fechaEntrega);
+
+  const lineasCliente = [
+    nombreCliente ? `Cliente: ${nombreCliente}` : '',
+    telefonoCliente ? `Teléfono: ${telefonoCliente}` : '',
+    direccionCliente ? `Dirección: ${direccionCliente}` : '',
+    fechaEntregaCliente ? `Fecha de entrega: ${fechaEntregaCliente}` : '',
+  ].filter(Boolean);
+
+  if (lineasCliente.length > 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11.5);
+    doc.setTextColor(...negroTexto);
+
+    for (const linea of lineasCliente) {
+      doc.text(linea, margenX, y, { maxWidth: contentW });
+      y += 22;
+    }
+
+    y += 18;
+  }
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
   doc.setTextColor(...grisTexto);

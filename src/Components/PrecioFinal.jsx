@@ -4,6 +4,34 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import logoPatisserie from '../assets/logoPatisserie.png';
 import { imagenUrlADataUrl } from '../utils/imagenADataUrl';
 
+function redondearArribaMil(valor) {
+  const num = Number(valor) || 0;
+  if (num <= 0) return 0;
+  return Math.ceil(num / 1000) * 1000;
+}
+
+function formatearMonedaAr(valor) {
+  const redondeado = redondearArribaMil(valor);
+  return redondeado.toLocaleString('es-AR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatearTelefonoAr(valor) {
+  const d = String(valor || '').replace(/\D/g, '').slice(0, 10);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return `${d.slice(0, 2)} ${d.slice(2)}`;
+  return `${d.slice(0, 2)} ${d.slice(2, 6)}-${d.slice(6)}`;
+}
+
+function capitalizarPalabras(valor) {
+  return String(valor || '').replace(
+    /(^|\s)([a-zA-ZáéíóúüñÁÉÍÓÚÜÑ])/g,
+    (match, sep, letra) => `${sep}${letra.toUpperCase()}`
+  );
+}
+
 function calcularCostoIngredientes(torta, recetas, insumos) {
   const ingredientes = recetas.filter((r) => r.producto === torta);
   return ingredientes.reduce((suma, fila) => {
@@ -14,7 +42,27 @@ function calcularCostoIngredientes(torta, recetas, insumos) {
   }, 0);
 }
 
-function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
+function generarNumeroPresupuesto(presupuestosExistentes = []) {
+  const anio = new Date().getFullYear();
+  const prefijo = `Presupuesto-${anio}-`;
+
+  const maxCorrelativo = presupuestosExistentes.reduce((max, p) => {
+    const num = String(p?.numeroPresupuesto || p?.numero_presupuesto || '');
+    if (!num.startsWith(prefijo)) return max;
+    const parte = Number(num.slice(prefijo.length));
+    return Number.isFinite(parte) && parte > max ? parte : max;
+  }, 0);
+
+  return `${prefijo}${String(maxCorrelativo + 1).padStart(4, '0')}`;
+}
+
+function PrecioFinal({
+  insumos,
+  recetas,
+  presupuestos = [],
+  userId = 'anon',
+  onGuardarPresupuesto,
+}) {
   const listaTortas = [...new Set(recetas.map((r) => r.producto))];
   const prefix = `dulce_margen:${userId}:precio_final`;
 
@@ -26,6 +74,24 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
   const [itemsPresupuesto, setItemsPresupuesto] = usePersistedState(
     `${prefix}:items`,
     []
+  );
+
+  // Datos del cliente y entrega (persistidos)
+  const [clienteNombre, setClienteNombre] = usePersistedState(
+    `${prefix}:cliente_nombre`,
+    ''
+  );
+  const [clienteTelefono, setClienteTelefono] = usePersistedState(
+    `${prefix}:cliente_telefono`,
+    ''
+  );
+  const [clienteDireccion, setClienteDireccion] = usePersistedState(
+    `${prefix}:cliente_direccion`,
+    ''
+  );
+  const [fechaEntrega, setFechaEntrega] = usePersistedState(
+    `${prefix}:fecha_entrega`,
+    ''
   );
 
   // Reglas de precio (persistidas)
@@ -54,6 +120,8 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
 
   const [enviando, setEnviando] = useState(false);
   const [estadoEnvio, setEstadoEnvio] = useState('');
+  const [ultimoNumero, setUltimoNumero] = useState('');
+  const [formularioKey, setFormularioKey] = useState(0);
   const bloqueandoRef = useRef(false);
 
   const tortaActual = listaTortas.includes(tortaElegida)
@@ -71,53 +139,48 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
   const costoEnergia =
     Number(potenciaKw) * Number(horasUso) * Number(precioKwh);
 
-  function calcularPrecioUnitarioTorta(torta) {
-    const costoIng = calcularCostoIngredientes(torta, recetas, insumos);
-    return (costoIng + costoEnergia) * factorPrecio;
-  }
-
-  const itemsDetallados = tieneItems
-    ? itemsPresupuesto.map((item) => {
-        const costoIngUnitario = calcularCostoIngredientes(
-          item.torta,
-          recetas,
-          insumos
-        );
-        const precioUnitario = (costoIngUnitario + costoEnergia) * factorPrecio;
-        const subtotal = precioUnitario * item.cantidad;
-        return {
-          torta: item.torta,
-          cantidad: item.cantidad,
-          costoIngredientes: costoIngUnitario * item.cantidad,
-          precioUnitario,
-          subtotal,
-        };
-      })
-    : tortaActual
-      ? [
-          {
-            torta: tortaActual,
-            cantidad: 1,
-            costoIngredientes: calcularCostoIngredientes(
-              tortaActual,
-              recetas,
-              insumos
-            ),
-            precioUnitario: calcularPrecioUnitarioTorta(tortaActual),
-            subtotal: calcularPrecioUnitarioTorta(tortaActual),
-          },
-        ]
-      : [];
+  const itemsDetallados = itemsPresupuesto.map((item) => {
+    const costoIngUnitario = calcularCostoIngredientes(
+      item.torta,
+      recetas,
+      insumos
+    );
+    const precioUnitario = (costoIngUnitario + costoEnergia) * factorPrecio;
+    const subtotal = precioUnitario * item.cantidad;
+    return {
+      torta: item.torta,
+      cantidad: item.cantidad,
+      costoIngredientes: costoIngUnitario * item.cantidad,
+      precioUnitario,
+      subtotal,
+    };
+  });
 
   const costoIngredientes = itemsDetallados.reduce(
     (suma, item) => suma + item.costoIngredientes,
     0
   );
+  const costoEnergiaTotal = costoEnergia * totalUnidades;
+  const costoEstimadoTotal = costoIngredientes + costoEnergiaTotal;
   const costoBase = costoIngredientes + costoEnergia;
   const conMultiplicador = costoBase * Number(multiplicador);
-  const precioFinal = tieneItems
-    ? itemsDetallados.reduce((suma, item) => suma + item.subtotal, 0)
-    : conMultiplicador * (1 + Number(porcentajeExtra) / 100);
+  const precioFinal = itemsDetallados.reduce(
+    (suma, item) => suma + item.subtotal,
+    0
+  );
+
+  const numeroSiguiente = generarNumeroPresupuesto(presupuestos);
+
+  function limpiarFormularioPresupuesto() {
+    setClienteNombre('');
+    setClienteTelefono('');
+    setClienteDireccion('');
+    setFechaEntrega('');
+    setItemsPresupuesto([]);
+    setCantidadAgregar(1);
+    setTortaElegida(listaTortas[0] || '');
+    setFormularioKey((k) => k + 1);
+  }
 
   function handleAgregarTorta() {
     if (!tortaActual) return;
@@ -158,6 +221,8 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
     setEstadoEnvio('');
 
     try {
+      const numeroPresupuesto = generarNumeroPresupuesto(presupuestos);
+
       let logoDataUrl = '';
       try {
         logoDataUrl = await imagenUrlADataUrl(logoPatisserie);
@@ -172,13 +237,20 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
         logoFormato: 'PNG',
       };
 
-      const etiquetaResumen = tieneItems
-        ? `${totalUnidades}-tortas`
-        : tortaActual;
+      const cliente = {
+        nombre: capitalizarPalabras(clienteNombre.trim()),
+        telefono: clienteTelefono.trim(),
+        direccion: capitalizarPalabras(clienteDireccion.trim()),
+        fechaEntrega: fechaEntrega || '',
+      };
+
+      const etiquetaResumen = `${totalUnidades}-tortas`;
 
       const pdfBlob = await descargarPresupuestoPdf({
-        torta: tieneItems ? `${totalUnidades} tortas` : tortaActual,
+        numeroPresupuesto,
+        torta: `${totalUnidades} tortas`,
         items: itemsDetallados,
+        cliente,
         reglas: {
           multiplicador: Number(multiplicador),
           porcentajeExtra: Number(porcentajeExtra),
@@ -195,6 +267,27 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
         throw new Error('PDF vacío');
       }
 
+      if (typeof onGuardarPresupuesto === 'function') {
+        const detalleTortas = itemsDetallados
+          .map((item) => `${item.cantidad}x ${item.torta}`)
+          .join(', ');
+
+        await onGuardarPresupuesto({
+          numeroPresupuesto,
+          clienteNombre: cliente.nombre || 'Cliente sin nombre',
+          clienteTelefono: cliente.telefono,
+          clienteDireccion: cliente.direccion,
+          fechaEntrega: cliente.fechaEntrega || null,
+          detalleTortas,
+          cantidadVentas: totalUnidades,
+          totalVenta: redondearArribaMil(precioFinal),
+          costoEstimado: redondearArribaMil(costoEstimadoTotal),
+          estado: 'pendiente',
+        });
+      }
+
+      setUltimoNumero(numeroPresupuesto);
+
       const nombreSlug = etiquetaResumen
         .toLowerCase()
         .normalize('NFD')
@@ -202,7 +295,7 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
 
-      const nombreArchivo = `presupuesto-${nombreSlug || 'patisserie'}.pdf`;
+      const nombreArchivo = `presupuesto-${numeroPresupuesto.toLowerCase()}-${nombreSlug || 'patisserie'}.pdf`;
       const archivoPdf = new File([pdfBlob], nombreArchivo, {
         type: 'application/pdf',
       });
@@ -211,7 +304,10 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
         await navigator.share({
           files: [archivoPdf],
         });
-        setEstadoEnvio('Listo para compartir.');
+        limpiarFormularioPresupuesto();
+        setEstadoEnvio(
+          `Presupuesto ${numeroPresupuesto} guardado y listo para compartir. Formulario listo para otro.`
+        );
         return;
       }
 
@@ -223,7 +319,11 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
       enlace.click();
       enlace.remove();
       URL.revokeObjectURL(url);
-      setEstadoEnvio('PDF descargado para adjuntar en WhatsApp o correo.');
+
+      limpiarFormularioPresupuesto();
+      setEstadoEnvio(
+        `PDF ${numeroPresupuesto} descargado y guardado. Formulario listo para otro.`
+      );
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setEstadoEnvio('No se pudo preparar el presupuesto.');
@@ -234,9 +334,68 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
     }
   }
 
+  const formularioTieneAlgo =
+    itemsDetallados.length > 0 ||
+    Boolean(clienteNombre.trim()) ||
+    Boolean(clienteTelefono.trim()) ||
+    Boolean(clienteDireccion.trim()) ||
+    Boolean(fechaEntrega);
+
   return (
-    <div>
+    <div key={formularioKey}>
       <h2>Precio Final</h2>
+
+      <div className="celda-sub" style={{ marginBottom: 10 }}>
+        Próximo número: <strong>{numeroSiguiente}</strong>
+        {ultimoNumero ? ` · Último generado: ${ultimoNumero}` : ''}
+      </div>
+
+      <div className="precio-grid">
+        <label className="precio-campo">
+          <span>Nombre del cliente</span>
+          <input
+            type="text"
+            placeholder="Ej: María López"
+            value={clienteNombre}
+            onChange={(e) =>
+              setClienteNombre(capitalizarPalabras(e.target.value))
+            }
+          />
+        </label>
+
+        <label className="precio-campo">
+          <span>Teléfono</span>
+          <input
+            type="tel"
+            placeholder="Ej: 11 5555-5555"
+            value={clienteTelefono}
+            onChange={(e) =>
+              setClienteTelefono(formatearTelefonoAr(e.target.value))
+            }
+          />
+        </label>
+
+        <label className="precio-campo">
+          <span>Dirección / Zona</span>
+          <input
+            type="text"
+            placeholder="Ej: Villa Ballester"
+            value={clienteDireccion}
+            onChange={(e) =>
+              setClienteDireccion(capitalizarPalabras(e.target.value))
+            }
+          />
+        </label>
+
+        <label className="precio-campo">
+          <span>Fecha de entrega</span>
+          <input
+            type="date"
+            value={fechaEntrega}
+            onChange={(e) => setFechaEntrega(e.target.value)}
+          />
+        </label>
+      </div>
 
       <div className="precio-selector-top">
         <label htmlFor="select-torta-precio" className="precio-selector-label">
@@ -294,11 +453,11 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
                     <td>
                       <strong>{item.torta}</strong>
                       <div className="celda-sub">
-                        {item.cantidad} x ${item.precioUnitario.toFixed(2)} c/u
+                        {item.cantidad} x ${formatearMonedaAr(item.precioUnitario)} c/u
                       </div>
                     </td>
                     <td>
-                      <strong>${item.subtotal.toFixed(2)}</strong>
+                      <strong>${formatearMonedaAr(item.subtotal)}</strong>
                     </td>
                     <td className="item-acciones-cell">
                       <button
@@ -383,33 +542,40 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
         </label>
       </div>
 
-      <div className="tabla-wrap">
-        <table className="tabla-resumen">
-          <tbody>
-            {itemsDetallados.map((item) => (
-              <tr key={`resumen-${item.torta}`}>
+      {tieneItems ? (
+        <div className="tabla-wrap">
+          <table className="tabla-resumen">
+            <tbody>
+              {itemsDetallados.map((item) => (
+                <tr key={`resumen-${item.torta}`}>
+                  <td>
+                    <strong>
+                      {item.torta} (x{item.cantidad})
+                    </strong>
+                    <div className="celda-sub">
+                      Unitario: ${formatearMonedaAr(item.precioUnitario)}
+                    </div>
+                  </td>
+                  <td>${formatearMonedaAr(item.subtotal)}</td>
+                </tr>
+              ))}
+              <tr>
                 <td>
-                  <strong>
-                    {item.torta} (x{item.cantidad})
-                  </strong>
-                  <div className="celda-sub">
-                    Unitario: ${item.precioUnitario.toFixed(2)}
-                  </div>
+                  <strong>Precio total</strong>
                 </td>
-                <td>${item.subtotal.toFixed(2)}</td>
+                <td>
+                  <strong>${formatearMonedaAr(precioFinal)}</strong>
+                </td>
               </tr>
-            ))}
-            <tr>
-              <td>
-                <strong>Precio total</strong>
-              </td>
-              <td>
-                <strong>${precioFinal.toFixed(2)}</strong>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="celda-sub" style={{ marginBottom: 12 }}>
+          No hay tortas agregadas al presupuesto. Elegí una y tocá{' '}
+          <strong>+ Agregar torta</strong>.
+        </p>
+      )}
 
       <button
         type="button"
@@ -418,6 +584,15 @@ function PrecioFinal({ insumos, recetas, userId = 'anon' }) {
         onClick={handleEnviarPresupuesto}
       >
         {enviando ? 'Preparando...' : 'Enviar presupuesto'}
+      </button>
+
+      <button
+        type="button"
+        onClick={limpiarFormularioPresupuesto}
+        disabled={!formularioTieneAlgo || enviando}
+        style={{ width: '100%', marginTop: 8 }}
+      >
+        Limpiar presupuesto
       </button>
 
       {estadoEnvio && <p className="app-cargando">{estadoEnvio}</p>}

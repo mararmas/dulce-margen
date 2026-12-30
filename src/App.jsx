@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabaseClient';
-import { usePersistedState } from './hooks/usePersistedState';
 import './index.css';
 import LoginScreen from './LoginScreen';
 import ListaPreciosInsumos from './Components/ListaPreciosInsumos';
 import Recetas from './Components/Recetas';
 import PrecioFinal from './Components/PrecioFinal';
+import Presupuestos from './Components/Presupuestos';
+import Clientes from './Components/Clientes';
+import Facturacion from './Components/Facturacion';
 import BarraInferior from './Components/BarraInferior';
 import logoDulceMargen from './assets/logo-dulce-margen.jpg';
 
@@ -25,6 +27,108 @@ function mapRecetaToDb(item) {
     insumo_id: Number(item.insumoId ?? item.insumo_id),
     cantidad: Number(item.cantidad),
   };
+}
+
+function mapPedidoFromDb(row) {
+  return {
+    id: row.id,
+    clienteNombre: row.cliente_nombre ?? '',
+    direccion: row.direccion ?? '',
+    telefono: row.telefono ?? '',
+    fechaPedido: row.fecha_pedido ?? '',
+    detalleTortas: row.detalle_tortas ?? '',
+    cantidadVentas: Number(row.cantidad_ventas ?? 1),
+    totalVenta: Number(row.total_venta ?? 0),
+    costoEstimado: Number(row.costo_estimado ?? 0),
+    senaEntregada: Number(row.sena_entregada ?? 0),
+    estado: row.estado ?? 'en preparacion',
+    notas: row.notas ?? '',
+  };
+}
+
+function mapPedidoToDb(item) {
+  return {
+    ...(item.id !== undefined && { id: item.id }),
+    ...(item.clienteNombre !== undefined && {
+      cliente_nombre: item.clienteNombre,
+    }),
+    ...(item.direccion !== undefined && { direccion: item.direccion }),
+    ...(item.telefono !== undefined && { telefono: item.telefono }),
+    ...(item.fechaPedido !== undefined && { fecha_pedido: item.fechaPedido }),
+    ...(item.detalleTortas !== undefined && {
+      detalle_tortas: item.detalleTortas,
+    }),
+    ...(item.cantidadVentas !== undefined && {
+      cantidad_ventas: Number(item.cantidadVentas),
+    }),
+    ...(item.totalVenta !== undefined && {
+      total_venta: Number(item.totalVenta),
+    }),
+    ...(item.costoEstimado !== undefined && {
+      costo_estimado: Number(item.costoEstimado),
+    }),
+    ...(item.senaEntregada !== undefined && {
+      sena_entregada: Number(item.senaEntregada),
+    }),
+    ...(item.estado !== undefined && { estado: item.estado }),
+    ...(item.notas !== undefined && { notas: item.notas }),
+  };
+}
+
+function mapPresupuestoFromDb(row) {
+  return {
+    id: row.id,
+    numeroPresupuesto: row.numero_presupuesto ?? '',
+    clienteNombre: row.cliente_nombre ?? '',
+    clienteTelefono: row.cliente_telefono ?? '',
+    clienteDireccion: row.cliente_direccion ?? '',
+    fechaEntrega: row.fecha_entrega ?? '',
+    detalleTortas: row.detalle_tortas ?? '',
+    cantidadVentas: Number(row.cantidad_ventas ?? 1),
+    totalVenta: Number(row.total_venta ?? 0),
+    costoEstimado: Number(row.costo_estimado ?? 0),
+    estado: row.estado ?? 'pendiente',
+    createdAt: row.created_at ?? '',
+  };
+}
+
+function mapPresupuestoToDb(item) {
+  return {
+    ...(item.id !== undefined && { id: item.id }),
+    ...(item.numeroPresupuesto !== undefined && {
+      numero_presupuesto: item.numeroPresupuesto,
+    }),
+    ...(item.clienteNombre !== undefined && {
+      cliente_nombre: item.clienteNombre,
+    }),
+    ...(item.clienteTelefono !== undefined && {
+      cliente_telefono: item.clienteTelefono,
+    }),
+    ...(item.clienteDireccion !== undefined && {
+      cliente_direccion: item.clienteDireccion,
+    }),
+    ...(item.fechaEntrega !== undefined && {
+      fecha_entrega: item.fechaEntrega || null,
+    }),
+    ...(item.detalleTortas !== undefined && {
+      detalle_tortas: item.detalleTortas,
+    }),
+    ...(item.cantidadVentas !== undefined && {
+      cantidad_ventas: Number(item.cantidadVentas),
+    }),
+    ...(item.totalVenta !== undefined && {
+      total_venta: Number(item.totalVenta),
+    }),
+    ...(item.costoEstimado !== undefined && {
+      costo_estimado: Number(item.costoEstimado),
+    }),
+    ...(item.estado !== undefined && { estado: item.estado }),
+  };
+}
+
+function obtenerHoyIso() {
+  const hoy = new Date();
+  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
 }
 
 function leerCache(key, fallback) {
@@ -61,10 +165,17 @@ function App() {
   const pestanaKey = `dulce_margen:${userId}:pestana`;
   const insumosKey = `dulce_margen:${userId}:insumos`;
   const recetasKey = `dulce_margen:${userId}:recetas`;
+  const pedidosKey = `dulce_margen:${userId}:pedidos`;
+  const presupuestosKey = `dulce_margen:${userId}:presupuestos`;
 
-  const [pestana, setPestana] = usePersistedState(pestanaKey, 'precios');
+  const [pestana, setPestana] = useState('final');
+
   const [insumos, setInsumos] = useState(() => leerCache(insumosKey, []));
   const [recetas, setRecetas] = useState(() => leerCache(recetasKey, []));
+  const [pedidos, setPedidos] = useState(() => leerCache(pedidosKey, []));
+  const [presupuestos, setPresupuestos] = useState(() =>
+    leerCache(presupuestosKey, [])
+  );
   const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -82,6 +193,8 @@ function App() {
         const uid = nextSession.user.id;
         setInsumos(leerCache(`dulce_margen:${uid}:insumos`, []));
         setRecetas(leerCache(`dulce_margen:${uid}:recetas`, []));
+        setPedidos(leerCache(`dulce_margen:${uid}:pedidos`, []));
+        setPresupuestos(leerCache(`dulce_margen:${uid}:presupuestos`, []));
       }
       setRevisandoSesion(false);
     });
@@ -94,11 +207,15 @@ function App() {
         if (!nextSession) {
           setInsumos([]);
           setRecetas([]);
+          setPedidos([]);
+          setPresupuestos([]);
           setErrorMsg('');
         } else {
           const uid = nextSession.user.id;
           setInsumos(leerCache(`dulce_margen:${uid}:insumos`, []));
           setRecetas(leerCache(`dulce_margen:${uid}:recetas`, []));
+          setPedidos(leerCache(`dulce_margen:${uid}:pedidos`, []));
+          setPresupuestos(leerCache(`dulce_margen:${uid}:presupuestos`, []));
         }
       }
     );
@@ -109,7 +226,7 @@ function App() {
     };
   }, []);
 
-  // Persiste caché de insumos y recetas por usuario
+  // Persiste caché por usuario
   useEffect(() => {
     if (!session?.user?.id) return;
     escribirCache(insumosKey, insumos);
@@ -120,32 +237,54 @@ function App() {
     escribirCache(recetasKey, recetas);
   }, [session?.user?.id, recetasKey, recetas]);
 
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    escribirCache(pedidosKey, pedidos);
+  }, [session?.user?.id, pedidosKey, pedidos]);
+
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    escribirCache(presupuestosKey, presupuestos);
+  }, [session?.user?.id, presupuestosKey, presupuestos]);
+
   // Fuerza guardado antes de ir a segundo plano en móvil/escritorio
   useEffect(() => {
     if (!session?.user?.id) return;
 
-    const guardarAntesDeOcultar = () => {
-      if (document.visibilityState === 'hidden') {
-        escribirCache(pestanaKey, pestana);
-        escribirCache(insumosKey, insumos);
-        escribirCache(recetasKey, recetas);
-      }
-    };
-
-    const guardarEnPageHide = () => {
+    const guardarCaches = () => {
       escribirCache(pestanaKey, pestana);
       escribirCache(insumosKey, insumos);
       escribirCache(recetasKey, recetas);
+      escribirCache(pedidosKey, pedidos);
+      escribirCache(presupuestosKey, presupuestos);
+    };
+
+    const guardarAntesDeOcultar = () => {
+      if (document.visibilityState === 'hidden') {
+        guardarCaches();
+      }
     };
 
     document.addEventListener('visibilitychange', guardarAntesDeOcultar);
-    window.addEventListener('pagehide', guardarEnPageHide);
+    window.addEventListener('pagehide', guardarCaches);
 
     return () => {
       document.removeEventListener('visibilitychange', guardarAntesDeOcultar);
-      window.removeEventListener('pagehide', guardarEnPageHide);
+      window.removeEventListener('pagehide', guardarCaches);
     };
-  }, [session?.user?.id, pestanaKey, insumosKey, recetasKey, pestana, insumos, recetas]);
+  }, [
+    session?.user?.id,
+    pestanaKey,
+    insumosKey,
+    recetasKey,
+    pedidosKey,
+    presupuestosKey,
+    pestana,
+    insumos,
+    recetas,
+    pedidos,
+    presupuestos,
+  ]);
 
   // Carga datos desde Supabase sin borrar lo ya mostrado al volver de segundo plano
   useEffect(() => {
@@ -154,16 +293,29 @@ function App() {
     let cancelado = false;
 
     async function cargarDatos() {
-      const tieneCache = insumos.length > 0 || recetas.length > 0;
+      const tieneCache =
+        insumos.length > 0 ||
+        recetas.length > 0 ||
+        pedidos.length > 0 ||
+        presupuestos.length > 0;
       if (!cargoInicialRef.current && !tieneCache) {
         setCargando(true);
       }
       setErrorMsg('');
 
-      const [resInsumos, resRecetas] = await Promise.all([
-        supabase.from('insumos').select('*').order('id', { ascending: true }),
-        supabase.from('recetas').select('*').order('id', { ascending: true }),
-      ]);
+      const [resInsumos, resRecetas, resPedidos, resPresupuestos] =
+        await Promise.all([
+          supabase.from('insumos').select('*').order('id', { ascending: true }),
+          supabase.from('recetas').select('*').order('id', { ascending: true }),
+          supabase
+            .from('pedidos')
+            .select('*')
+            .order('fecha_pedido', { ascending: false }),
+          supabase
+            .from('presupuestos')
+            .select('*')
+            .order('created_at', { ascending: false }),
+        ]);
 
       if (cancelado) return;
 
@@ -185,6 +337,32 @@ function App() {
         const datosRecetas = (resRecetas.data ?? []).map(mapRecetaFromDb);
         setRecetas(datosRecetas);
         escribirCache(recetasKey, datosRecetas);
+      }
+
+      if (resPedidos.error) {
+        setErrorMsg((prev) =>
+          prev
+            ? `${prev} | Error cargando pedidos: ${resPedidos.error.message}`
+            : `Error cargando pedidos: ${resPedidos.error.message}`
+        );
+      } else {
+        const datosPedidos = (resPedidos.data ?? []).map(mapPedidoFromDb);
+        setPedidos(datosPedidos);
+        escribirCache(pedidosKey, datosPedidos);
+      }
+
+      if (resPresupuestos.error) {
+        setErrorMsg((prev) =>
+          prev
+            ? `${prev} | Error cargando presupuestos: ${resPresupuestos.error.message}`
+            : `Error cargando presupuestos: ${resPresupuestos.error.message}`
+        );
+      } else {
+        const datosPresupuestos = (resPresupuestos.data ?? []).map(
+          mapPresupuestoFromDb
+        );
+        setPresupuestos(datosPresupuestos);
+        escribirCache(presupuestosKey, datosPresupuestos);
       }
 
       cargoInicialRef.current = true;
@@ -209,6 +387,8 @@ function App() {
       borrarCache(`dulce_margen:${uid}:pestana`);
       borrarCache(`dulce_margen:${uid}:insumos`);
       borrarCache(`dulce_margen:${uid}:recetas`);
+      borrarCache(`dulce_margen:${uid}:pedidos`);
+      borrarCache(`dulce_margen:${uid}:presupuestos`);
     }
   }
 
@@ -357,6 +537,178 @@ function App() {
     }
   }
 
+  // --- Funciones CRUD para PRESUPUESTOS ---
+  async function agregarPresupuesto(nuevoPresupuesto) {
+    const filaDb = mapPresupuestoToDb({
+      ...nuevoPresupuesto,
+      id: nuevoPresupuesto.id ?? Date.now(),
+      estado: nuevoPresupuesto.estado ?? 'pendiente',
+    });
+
+    const { data, error } = await supabase
+      .from('presupuestos')
+      .insert([filaDb])
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(`No se pudo guardar el presupuesto: ${error.message}`);
+      return;
+    }
+
+    setPresupuestos((prev) => [mapPresupuestoFromDb(data), ...prev]);
+  }
+
+  async function rechazarPresupuesto(id) {
+    const { data, error } = await supabase
+      .from('presupuestos')
+      .update({ estado: 'rechazado' })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(`No se pudo rechazar el presupuesto: ${error.message}`);
+      return;
+    }
+
+    setPresupuestos((prev) =>
+      prev.map((p) => (p.id === id ? mapPresupuestoFromDb(data) : p))
+    );
+  }
+
+  async function borrarPresupuesto(id) {
+    setErrorMsg('');
+    const { error } = await supabase
+      .from('presupuestos')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      setErrorMsg(`No se pudo borrar el presupuesto: ${error.message}`);
+      return;
+    }
+
+    setPresupuestos((prev) => {
+      const siguiente = prev.filter((p) => p.id !== id);
+      if (session?.user?.id) {
+        escribirCache(presupuestosKey, siguiente);
+      }
+      return siguiente;
+    });
+  }
+
+  async function confirmarPresupuesto(presupuesto, senaEntregada = 0) {
+    const nuevoPedidoDb = mapPedidoToDb({
+      id: Date.now(),
+      clienteNombre: presupuesto.clienteNombre || 'Cliente sin nombre',
+      telefono: presupuesto.clienteTelefono || '',
+      direccion: presupuesto.clienteDireccion || '',
+      fechaPedido: presupuesto.fechaEntrega || obtenerHoyIso(),
+      detalleTortas: presupuesto.detalleTortas || '',
+      cantidadVentas: Number(presupuesto.cantidadVentas || 1),
+      totalVenta: Number(presupuesto.totalVenta || 0),
+      costoEstimado: Number(presupuesto.costoEstimado || 0),
+      senaEntregada: Number(senaEntregada || 0),
+      estado: 'en preparacion',
+      notas: presupuesto.numeroPresupuesto
+        ? `Presupuesto: ${presupuesto.numeroPresupuesto}`
+        : '',
+    });
+
+    const { data: pedidoCreado, error: errorPedido } = await supabase
+      .from('pedidos')
+      .insert([nuevoPedidoDb])
+      .select()
+      .single();
+
+    if (errorPedido) {
+      setErrorMsg(`No se pudo crear el pedido en Clientes: ${errorPedido.message}`);
+      return;
+    }
+
+    const { data: presActualizado, error: errorPres } = await supabase
+      .from('presupuestos')
+      .update({ estado: 'confirmado' })
+      .eq('id', presupuesto.id)
+      .select()
+      .single();
+
+    if (errorPres) {
+      setErrorMsg(
+        `El pedido se creó, pero no se pudo actualizar el presupuesto: ${errorPres.message}`
+      );
+    } else if (presActualizado) {
+      setPresupuestos((prev) =>
+        prev.map((p) =>
+          p.id === presupuesto.id ? mapPresupuestoFromDb(presActualizado) : p
+        )
+      );
+    }
+
+    setPedidos((prev) => [mapPedidoFromDb(pedidoCreado), ...prev]);
+    setPestana('clientes');
+  }
+
+  // --- Funciones CRUD para CLIENTES / PEDIDOS ---
+  async function agregarPedido(nuevoPedido) {
+    const filaDb = mapPedidoToDb({
+      ...nuevoPedido,
+      id: nuevoPedido.id ?? Date.now(),
+    });
+
+    const { data, error } = await supabase
+      .from('pedidos')
+      .insert([filaDb])
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(`No se pudo guardar el pedido: ${error.message}`);
+      return;
+    }
+
+    setPedidos((prev) => [mapPedidoFromDb(data), ...prev]);
+  }
+
+  async function editarPedido(id, campos) {
+    const payloadDb = mapPedidoToDb(campos);
+
+    const { data, error } = await supabase
+      .from('pedidos')
+      .update(payloadDb)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(`No se pudo actualizar el pedido: ${error.message}`);
+      return;
+    }
+
+    setPedidos((prev) =>
+      prev.map((p) => (p.id === id ? mapPedidoFromDb(data) : p))
+    );
+  }
+
+  async function borrarPedido(id) {
+    setErrorMsg('');
+    const { error } = await supabase.from('pedidos').delete().eq('id', id);
+
+    if (error) {
+      setErrorMsg(`No se pudo borrar el pedido: ${error.message}`);
+      return;
+    }
+
+    setPedidos((prev) => {
+      const siguiente = prev.filter((p) => p.id !== id);
+      if (session?.user?.id) {
+        escribirCache(pedidosKey, siguiente);
+      }
+      return siguiente;
+    });
+  }
+
   if (revisandoSesion) {
     return (
       <div className="app-contenedor">
@@ -427,9 +779,31 @@ function App() {
             <PrecioFinal
               insumos={insumos}
               recetas={recetas}
+              presupuestos={presupuestos}
               userId={session.user.id}
+              onGuardarPresupuesto={agregarPresupuesto}
             />
           )}
+
+          {pestana === 'presupuestos' && (
+            <Presupuestos
+              presupuestos={presupuestos}
+              onConfirmarPresupuesto={confirmarPresupuesto}
+              onRechazarPresupuesto={rechazarPresupuesto}
+              onBorrarPresupuesto={borrarPresupuesto}
+            />
+          )}
+
+          {pestana === 'clientes' && (
+            <Clientes
+              pedidos={pedidos}
+              onAgregarPedido={agregarPedido}
+              onActualizarPedido={editarPedido}
+              onBorrarPedido={borrarPedido}
+            />
+          )}
+
+          {pestana === 'facturacion' && <Facturacion pedidos={pedidos} />}
         </>
       )}
 
