@@ -30,39 +30,53 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
   const [montoPago, setMontoPago] = useState('');
 
   const pedidosOrdenados = useMemo(() => {
-    return [...pedidos].sort((a, b) =>
-      String(b.fechaPedido || '').localeCompare(String(a.fechaPedido || ''))
-    );
+    return [...pedidos].sort((a, b) => {
+      const fechaA = String(a.fechaPedido || a.fechaEntrega || '');
+      const fechaB = String(b.fechaPedido || b.fechaEntrega || '');
+      return fechaB.localeCompare(fechaA);
+    });
   }, [pedidos]);
 
   const mesesDisponibles = useMemo(() => {
     const setMeses = new Set([obtenerMesActual()]);
     pedidosOrdenados.forEach((p) => {
-      if (p.fechaPedido) setMeses.add(String(p.fechaPedido).slice(0, 7));
+      const fechaRef = String(p.fechaPedido || p.fechaEntrega || '');
+      if (fechaRef) setMeses.add(fechaRef.slice(0, 7));
     });
     return [...setMeses].sort().reverse();
   }, [pedidosOrdenados]);
 
+  const queryNormalizada = busqueda.trim().toLowerCase();
+  const buscandoEnTodoElHistorico = queryNormalizada.length > 0;
+
   const pedidosFiltrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
     return pedidosOrdenados.filter((p) => {
-      const coincideTexto =
-        !q ||
-        String(p.clienteNombre || '').toLowerCase().includes(q) ||
-        String(p.direccion || '').toLowerCase().includes(q) ||
-        String(p.detalleTortas || '').toLowerCase().includes(q);
+      if (buscandoEnTodoElHistorico) {
+        return (
+          String(p.clienteNombre || '').toLowerCase().includes(queryNormalizada) ||
+          String(p.direccion || '').toLowerCase().includes(queryNormalizada) ||
+          String(p.detalleTortas || '').toLowerCase().includes(queryNormalizada) ||
+          String(p.telefono || '').toLowerCase().includes(queryNormalizada)
+        );
+      }
 
-      if (q) return coincideTexto;
-
+      const fechaRef = String(p.fechaPedido || p.fechaEntrega || '');
       const coincideMes =
-        mesFiltro === 'todos' ||
-        String(p.fechaPedido || '').slice(0, 7) === mesFiltro;
+        mesFiltro === 'todos' || fechaRef.slice(0, 7) === mesFiltro;
       return coincideMes;
     });
-  }, [pedidosOrdenados, mesFiltro, busqueda]);
+  }, [pedidosOrdenados, mesFiltro, queryNormalizada, buscandoEnTodoElHistorico]);
+
+  const pedidosParaResumen = useMemo(() => {
+    if (!buscandoEnTodoElHistorico) return pedidosFiltrados;
+    return pedidosOrdenados.filter((p) => {
+      const fechaRef = String(p.fechaPedido || p.fechaEntrega || '');
+      return mesFiltro === 'todos' || fechaRef.slice(0, 7) === mesFiltro;
+    });
+  }, [pedidosFiltrados, pedidosOrdenados, mesFiltro, buscandoEnTodoElHistorico]);
 
   const resumenMes = useMemo(() => {
-    return pedidosFiltrados.reduce(
+    return pedidosParaResumen.reduce(
       (acc, p) => {
         const total = Number(p.totalVenta || 0);
         const costo = Number(p.costoEstimado || 0);
@@ -74,7 +88,7 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
       },
       { ventas: 0, totalVenta: 0, totalCosto: 0, ganancia: 0 }
     );
-  }, [pedidosFiltrados]);
+  }, [pedidosParaResumen]);
 
   function abrirCobro(p, saldo) {
     setCobroId(p.id);
@@ -122,6 +136,12 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
         </select>
       </div>
 
+      {buscandoEnTodoElHistorico && (
+        <div className="celda-sub" style={{ marginBottom: 10 }}>
+          Mostrando todas las compras en el histórico para &ldquo;{busqueda.trim()}&rdquo; ({pedidosFiltrados.length}).
+        </div>
+      )}
+
       <div className="precio-grid">
         <div className="precio-campo">
           <span>Ventas del mes</span>
@@ -165,14 +185,14 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
                 const estaCobrando = cobroId === p.id;
                 const estadoNorm = normalizarEstado(p.estado);
                 const esEntregado = estadoNorm === 'entregado';
+                const fechaMostrada = p.fechaPedido || p.fechaEntrega || 'Sin fecha';
 
                 return (
                   <tr key={p.id}>
                     <td>
                       <strong>{p.clienteNombre}</strong>
                       <div className="celda-sub">
-                        Fecha: {p.fechaPedido || 'Sin fecha'} ·{' '}
-                        {p.cantidadVentas || 1} venta(s)
+                        Fecha: {fechaMostrada} · {p.cantidadVentas || 1} venta(s)
                       </div>
                       {p.detalleTortas && (
                         <div className="celda-sub">{p.detalleTortas}</div>

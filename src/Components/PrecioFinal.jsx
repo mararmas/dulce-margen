@@ -221,7 +221,7 @@ function PrecioFinal({
     setEstadoEnvio('');
 
     try {
-      const numeroPresupuesto = generarNumeroPresupuesto(presupuestos);
+      let numeroPresupuesto = generarNumeroPresupuesto(presupuestos);
 
       let logoDataUrl = '';
       try {
@@ -246,6 +246,29 @@ function PrecioFinal({
 
       const etiquetaResumen = `${totalUnidades}-tortas`;
 
+      if (typeof onGuardarPresupuesto === 'function') {
+        const detalleTortas = itemsDetallados
+          .map((item) => `${item.cantidad}x ${item.torta}`)
+          .join(', ');
+
+        const guardado = await onGuardarPresupuesto({
+          numeroPresupuesto,
+          clienteNombre: cliente.nombre || 'Cliente sin nombre',
+          clienteTelefono: cliente.telefono,
+          clienteDireccion: cliente.direccion,
+          fechaEntrega: cliente.fechaEntrega || null,
+          detalleTortas,
+          cantidadVentas: totalUnidades,
+          totalVenta: redondearArribaMil(precioFinal),
+          costoEstimado: redondearArribaMil(costoEstimadoTotal),
+          estado: 'pendiente',
+        });
+
+        if (guardado?.numeroPresupuesto) {
+          numeroPresupuesto = guardado.numeroPresupuesto;
+        }
+      }
+
       const pdfBlob = await descargarPresupuestoPdf({
         numeroPresupuesto,
         torta: `${totalUnidades} tortas`,
@@ -265,25 +288,6 @@ function PrecioFinal({
 
       if (!(pdfBlob instanceof Blob) || pdfBlob.size === 0) {
         throw new Error('PDF vacío');
-      }
-
-      if (typeof onGuardarPresupuesto === 'function') {
-        const detalleTortas = itemsDetallados
-          .map((item) => `${item.cantidad}x ${item.torta}`)
-          .join(', ');
-
-        await onGuardarPresupuesto({
-          numeroPresupuesto,
-          clienteNombre: cliente.nombre || 'Cliente sin nombre',
-          clienteTelefono: cliente.telefono,
-          clienteDireccion: cliente.direccion,
-          fechaEntrega: cliente.fechaEntrega || null,
-          detalleTortas,
-          cantidadVentas: totalUnidades,
-          totalVenta: redondearArribaMil(precioFinal),
-          costoEstimado: redondearArribaMil(costoEstimadoTotal),
-          estado: 'pendiente',
-        });
       }
 
       setUltimoNumero(numeroPresupuesto);
@@ -326,7 +330,7 @@ function PrecioFinal({
       );
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setEstadoEnvio('No se pudo preparar el presupuesto.');
+        setEstadoEnvio(err?.message || 'No se pudo preparar el presupuesto.');
       }
     } finally {
       setEnviando(false);

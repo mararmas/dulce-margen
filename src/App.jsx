@@ -539,24 +539,52 @@ function App() {
 
   // --- Funciones CRUD para PRESUPUESTOS ---
   async function agregarPresupuesto(nuevoPresupuesto) {
-    const filaDb = mapPresupuestoToDb({
-      ...nuevoPresupuesto,
-      id: nuevoPresupuesto.id ?? Date.now(),
-      estado: nuevoPresupuesto.estado ?? 'pendiente',
+    setErrorMsg('');
+
+    const { data, error } = await supabase.rpc('crear_presupuesto_atomico', {
+      p_cliente_nombre: nuevoPresupuesto.clienteNombre || 'Cliente sin nombre',
+      p_cliente_telefono: nuevoPresupuesto.clienteTelefono || '',
+      p_cliente_direccion: nuevoPresupuesto.clienteDireccion || '',
+      p_fecha_entrega: nuevoPresupuesto.fechaEntrega || null,
+      p_detalle_tortas: nuevoPresupuesto.detalleTortas || '',
+      p_cantidad_ventas: Number(nuevoPresupuesto.cantidadVentas || 1),
+      p_total_venta: Number(nuevoPresupuesto.totalVenta || 0),
+      p_costo_estimado: Number(nuevoPresupuesto.costoEstimado || 0),
+      p_estado: nuevoPresupuesto.estado ?? 'pendiente',
     });
 
-    const { data, error } = await supabase
-      .from('presupuestos')
-      .insert([filaDb])
-      .select()
-      .single();
-
     if (error) {
-      setErrorMsg(`No se pudo guardar el presupuesto: ${error.message}`);
-      return;
+      const mensaje = `No se pudo guardar el presupuesto: ${error.message}`;
+      setErrorMsg(mensaje);
+      throw new Error(mensaje);
     }
 
-    setPresupuestos((prev) => [mapPresupuestoFromDb(data), ...prev]);
+    const filaRpc = Array.isArray(data) ? data[0] : data;
+    const presupuestoCreado = mapPresupuestoFromDb({
+      id: filaRpc?.id ?? Date.now(),
+      numero_presupuesto:
+        filaRpc?.numero_presupuesto ?? nuevoPresupuesto.numeroPresupuesto ?? '',
+      cliente_nombre: nuevoPresupuesto.clienteNombre || 'Cliente sin nombre',
+      cliente_telefono: nuevoPresupuesto.clienteTelefono || '',
+      cliente_direccion: nuevoPresupuesto.clienteDireccion || '',
+      fecha_entrega: nuevoPresupuesto.fechaEntrega || null,
+      detalle_tortas: nuevoPresupuesto.detalleTortas || '',
+      cantidad_ventas: Number(nuevoPresupuesto.cantidadVentas || 1),
+      total_venta: Number(nuevoPresupuesto.totalVenta || 0),
+      costo_estimado: Number(nuevoPresupuesto.costoEstimado || 0),
+      estado: nuevoPresupuesto.estado ?? 'pendiente',
+      created_at: new Date().toISOString(),
+    });
+
+    setPresupuestos((prev) => {
+      const siguiente = [presupuestoCreado, ...prev];
+      if (session?.user?.id) {
+        escribirCache(presupuestosKey, siguiente);
+      }
+      return siguiente;
+    });
+
+    return presupuestoCreado;
   }
 
   async function rechazarPresupuesto(id) {
