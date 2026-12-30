@@ -46,15 +46,18 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
   const pedidosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return pedidosOrdenados.filter((p) => {
-      const coincideMes =
-        mesFiltro === 'todos' ||
-        String(p.fechaPedido || '').slice(0, 7) === mesFiltro;
       const coincideTexto =
         !q ||
         String(p.clienteNombre || '').toLowerCase().includes(q) ||
         String(p.direccion || '').toLowerCase().includes(q) ||
         String(p.detalleTortas || '').toLowerCase().includes(q);
-      return coincideMes && coincideTexto;
+
+      if (q) return coincideTexto;
+
+      const coincideMes =
+        mesFiltro === 'todos' ||
+        String(p.fechaPedido || '').slice(0, 7) === mesFiltro;
+      return coincideMes;
     });
   }, [pedidosOrdenados, mesFiltro, busqueda]);
 
