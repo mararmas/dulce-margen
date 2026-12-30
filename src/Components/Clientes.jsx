@@ -25,7 +25,8 @@ function normalizarEstado(estado) {
 
 function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
   const [busqueda, setBusqueda] = useState('');
-  const [mesFiltro, setMesFiltro] = useState(obtenerMesActual);
+  const [mesFiltro, setMesFiltro] = useState('todos');
+  const [estadoFiltro, setEstadoFiltro] = useState('todos');
   const [cobroId, setCobroId] = useState(null);
   const [montoPago, setMontoPago] = useState('');
 
@@ -51,6 +52,11 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
 
   const pedidosFiltrados = useMemo(() => {
     return pedidosOrdenados.filter((p) => {
+      const estadoNorm = normalizarEstado(p.estado);
+      const coincideEstado =
+        estadoFiltro === 'todos' || estadoNorm === estadoFiltro;
+      if (!coincideEstado) return false;
+
       if (buscandoEnTodoElHistorico) {
         return (
           String(p.clienteNombre || '').toLowerCase().includes(queryNormalizada) ||
@@ -65,13 +71,21 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
         mesFiltro === 'todos' || fechaRef.slice(0, 7) === mesFiltro;
       return coincideMes;
     });
-  }, [pedidosOrdenados, mesFiltro, queryNormalizada, buscandoEnTodoElHistorico]);
+  }, [
+    pedidosOrdenados,
+    mesFiltro,
+    estadoFiltro,
+    queryNormalizada,
+    buscandoEnTodoElHistorico,
+  ]);
 
   const pedidosParaResumen = useMemo(() => {
-    if (!buscandoEnTodoElHistorico) return pedidosFiltrados;
+    if (mesFiltro === 'todos') {
+      return buscandoEnTodoElHistorico ? pedidosFiltrados : pedidosOrdenados;
+    }
     return pedidosOrdenados.filter((p) => {
       const fechaRef = String(p.fechaPedido || p.fechaEntrega || '');
-      return mesFiltro === 'todos' || fechaRef.slice(0, 7) === mesFiltro;
+      return fechaRef.slice(0, 7) === mesFiltro;
     });
   }, [pedidosFiltrados, pedidosOrdenados, mesFiltro, buscandoEnTodoElHistorico]);
 
@@ -111,6 +125,9 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
     setMontoPago('');
   }
 
+  const etiquetaResumen =
+    mesFiltro === 'todos' ? 'del total' : `de ${mesFiltro}`;
+
   return (
     <div>
       <h2>Clientes</h2>
@@ -134,6 +151,15 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
             </option>
           ))}
         </select>
+        <select
+          value={estadoFiltro}
+          onChange={(e) => setEstadoFiltro(e.target.value)}
+          aria-label="Filtrar por estado"
+        >
+          <option value="todos">Todos los estados</option>
+          <option value="en preparacion">En preparacion</option>
+          <option value="entregado">Entregado</option>
+        </select>
       </div>
 
       {buscandoEnTodoElHistorico && (
@@ -144,7 +170,7 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
 
       <div className="precio-grid">
         <div className="precio-campo">
-          <span>Ventas del mes</span>
+          <span>Ventas {etiquetaResumen}</span>
           <strong>{resumenMes.ventas}</strong>
         </div>
         <div className="precio-campo">
@@ -156,7 +182,7 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
           <strong>${formatearMoneda(resumenMes.totalCosto)}</strong>
         </div>
         <div className="precio-campo">
-          <span>Ganancia del mes</span>
+          <span>Ganancia {etiquetaResumen}</span>
           <strong>${formatearMoneda(resumenMes.ganancia)}</strong>
         </div>
       </div>
