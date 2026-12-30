@@ -18,6 +18,14 @@ function formatearMonedaAr(valor) {
   });
 }
 
+function formatearMonedaExactaAr(valor) {
+  const num = Number(valor) || 0;
+  return num.toLocaleString('es-AR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function formatearTelefonoAr(valor) {
   const d = String(valor || '').replace(/\D/g, '').slice(0, 10);
   if (d.length <= 2) return d;
@@ -103,8 +111,8 @@ function PrecioFinal({
     `${prefix}:packaging`,
     2500
   );
-  // Forzado en 60 (editable en el input, sin ser pisado por localStorage viejo)
-  const [porcentajeExtra, setPorcentajeExtra] = useState(60);
+  // Forzado en 40 (editable en el input, sin ser pisado por localStorage viejo)
+  const [porcentajeExtra, setPorcentajeExtra] = useState(40);
 
   // Consumo eléctrico (horno / anafe)
   const [potenciaKw, setPotenciaKw] = usePersistedState(
@@ -150,16 +158,25 @@ function PrecioFinal({
 
   const horasNum = Math.max(0, Number(horasUso) || 0);
   const valorHoraNum = Math.max(0, Number(manoDeObraHora) || 0);
-  const packagingNum = Math.max(0, Number(packaging) || 0);
+  const packagingUnitarioNum = Math.max(0, Number(packaging) || 0);
   const factorExtra = 1 + (Number(porcentajeExtra) || 0) / 100;
 
-  // Electricidad (se mantiene igual)
+  // Electricidad (por tanda / presupuesto)
   const costoEnergia =
-    Number(potenciaKw) * horasNum * Number(precioKwh);
+    Math.max(0, Number(potenciaKw) || 0) *
+    horasNum *
+    Math.max(0, Number(precioKwh) || 0);
 
-  // Mano de obra y packaging: una sola vez por presupuesto (no por torta)
+  // Mano de obra: total de horas del lote (ej: 3 horas para 4 tortas)
   const costoManoObraTotal = horasNum * valorHoraNum;
-  const costoPackagingTotal = packagingNum;
+
+  // Packaging: se suma por cada torta, sin redondear
+  const costoPackagingTotal = packagingUnitarioNum * totalUnidades;
+
+  // Prorrateo del tiempo de uso (mano de obra + electricidad) por cada torta
+  const manoObraUnitaria =
+    totalUnidades > 0 ? costoManoObraTotal / totalUnidades : 0;
+  const energiaUnitaria = totalUnidades > 0 ? costoEnergia / totalUnidades : 0;
 
   const itemsDetallados = itemsPresupuesto.map((item) => {
     const costoIngUnitario = calcularCostoIngredientes(
@@ -167,16 +184,23 @@ function PrecioFinal({
       recetas,
       insumos
     );
-    const subtotalBase = costoIngUnitario * item.cantidad;
-    const subtotalConExtra = subtotalBase * factorExtra;
-    const precioUnitario = subtotalConExtra / item.cantidad;
+    const costoBaseUnitario =
+      costoIngUnitario +
+      packagingUnitarioNum +
+      manoObraUnitaria +
+      energiaUnitaria;
+    const precioUnitario = redondearArribaMil(costoBaseUnitario * factorExtra);
+    const subtotal = precioUnitario * item.cantidad;
 
     return {
       torta: item.torta,
       cantidad: item.cantidad,
-      costoIngredientes: subtotalBase,
+      costoIngredientes: costoIngUnitario * item.cantidad,
+      packagingSubtotal: packagingUnitarioNum * item.cantidad,
+      manoObraSubtotal: manoObraUnitaria * item.cantidad,
+      energiaSubtotal: energiaUnitaria * item.cantidad,
       precioUnitario,
-      subtotal: subtotalConExtra,
+      subtotal,
     };
   });
 
@@ -184,7 +208,6 @@ function PrecioFinal({
     (suma, item) => suma + item.costoIngredientes,
     0
   );
-  const costoEnergiaTotal = costoEnergia * totalUnidades;
   const subtotalTortasConExtra = itemsDetallados.reduce(
     (suma, item) => suma + item.subtotal,
     0
@@ -192,15 +215,13 @@ function PrecioFinal({
 
   const costoEstimadoTotal =
     costoIngredientes +
-    costoEnergiaTotal +
-    costoManoObraTotal +
-    costoPackagingTotal;
+    costoPackagingTotal +
+    costoEnergia +
+    costoManoObraTotal;
 
-  const costoBase =
-    costoIngredientes + costoEnergia + costoManoObraTotal + costoPackagingTotal;
+  const costoBase = costoEstimadoTotal;
   const conManoObra = costoIngredientes + costoManoObraTotal;
-  const precioFinal =
-    subtotalTortasConExtra + costoManoObraTotal + costoPackagingTotal;
+  const precioFinal = subtotalTortasConExtra;
 
   const numeroSiguiente = generarNumeroPresupuesto(presupuestos);
 
@@ -212,7 +233,7 @@ function PrecioFinal({
     setItemsPresupuesto([]);
     setCantidadAgregar(1);
     setTortaElegida(listaTortas[0] || '');
-    setPorcentajeExtra(60);
+    setPorcentajeExtra(40);
     setHorasUso(1);
     setPrecioKwh(220);
     setFormularioKey((k) => k + 1);
@@ -313,7 +334,8 @@ function PrecioFinal({
         reglas: {
           manoDeObraHora: valorHoraNum,
           costoManoObraTotal,
-          packaging: packagingNum,
+          packaging: packagingUnitarioNum,
+          costoPackagingTotal,
           porcentajeExtra: Number(porcentajeExtra),
           costoEnergia,
           costoBase,
@@ -495,11 +517,11 @@ function PrecioFinal({
                     <td>
                       <strong>{item.torta}</strong>
                       <div className="celda-sub">
-                        {item.cantidad} x ${formatearMonedaAr(item.precioUnitario)} c/u
+                        {item.cantidad} x ${formatearMonedaExactaAr(item.precioUnitario)} c/u
                       </div>
                     </td>
                     <td>
-                      <strong>${formatearMonedaAr(item.subtotal)}</strong>
+                      <strong>${formatearMonedaExactaAr(item.subtotal)}</strong>
                     </td>
                     <td className="item-acciones-cell">
                       <button
@@ -545,7 +567,7 @@ function PrecioFinal({
         </label>
 
         <label className="precio-campo">
-          <span>Packaging ($)</span>
+          <span>Packaging por torta ($)</span>
           <input
             type="number"
             min="0"
@@ -607,19 +629,24 @@ function PrecioFinal({
                       {item.torta} (x{item.cantidad})
                     </strong>
                     <div className="celda-sub">
-                      Unitario: ${formatearMonedaAr(item.precioUnitario)}
+                      Unitario (c/ packaging + {Number(porcentajeExtra) || 0}%): $
+                      {formatearMonedaExactaAr(item.precioUnitario)}
                     </div>
                   </td>
-                  <td>${formatearMonedaAr(item.subtotal)}</td>
+                  <td>${formatearMonedaExactaAr(item.subtotal)}</td>
                 </tr>
               ))}
               <tr>
-                <td>Mano de obra ({horasNum} h)</td>
+                <td>Packaging total ({totalUnidades} tortas · sin redondeo)</td>
+                <td>${formatearMonedaExactaAr(costoPackagingTotal)}</td>
+              </tr>
+              <tr>
+                <td>Mano de obra total ({horasNum} h)</td>
                 <td>${formatearMonedaAr(costoManoObraTotal)}</td>
               </tr>
               <tr>
-                <td>Packaging</td>
-                <td>${formatearMonedaAr(costoPackagingTotal)}</td>
+                <td>Electricidad ({horasNum} h)</td>
+                <td>${formatearMonedaAr(costoEnergia)}</td>
               </tr>
               <tr>
                 <td>
