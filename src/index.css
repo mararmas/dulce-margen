@@ -200,24 +200,25 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 .acciones-stack { display: flex; flex-direction: column; gap: 4px; }
 .tabla-resumen td:last-child, .recetas-total { text-align: right; white-space: nowrap; }
 
-/* Ajustes específicos para Clientes (evita que el botón tape el total) */
-.clientes-tabla { table-layout: fixed; width: 100%; min-width: 0; }
-.clientes-tabla th, .clientes-tabla td {
-  vertical-align: top;
-  padding: 8px 6px;
-  overflow-wrap: anywhere;
-}
-.clientes-importe { width: 118px; text-align: right; white-space: normal; }
-.clientes-acciones { width: 96px; text-align: center; }
-.clientes-acciones .acciones-stack { align-items: stretch; gap: 5px; }
+/* Ajustes específicos para Clientes */
+.clientes-tabla { table-layout: auto; width: 100%; min-width: 0; }
+.clientes-tabla th, .clientes-tabla td { vertical-align: top; padding: 10px 8px; }
+.clientes-resumen-movil { display: none; }
+.clientes-importe { width: 132px; text-align: right; white-space: nowrap; }
+.clientes-acciones { width: 116px; text-align: center; }
+.clientes-acciones .acciones-stack { align-items: stretch; gap: 6px; }
 
 .estado-pedido {
   display: inline-flex;
   align-items: center;
-  padding: 3px 9px;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
 }
 .estado-pedido.en-preparacion {
@@ -282,14 +283,23 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
 }
 .barra-icono { font-size: 20px; }
 
-@media (max-width: 480px) {
-  .app-contenedor { padding: 12px 12px 92px; }
-  .col-importe { width: 98px; }
-  .col-acciones { width: 112px; }
-  .precio-grid { grid-template-columns: 1fr; }
-  .clientes-tabla th, .clientes-tabla td { padding: 7px 5px; font-size: 13px; }
-  .clientes-importe { width: 112px; font-size: 11.5px; white-space: normal; }
-  .clientes-acciones { width: 84px; }
+@media (max-width: 520px) {
+  .clientes-tabla thead { display: none; }
+  .clientes-tabla .clientes-importe { display: none; }
+  .clientes-tabla .clientes-resumen-movil {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text);
+  }
+  .clientes-tabla .clientes-resumen-movil strong { color: var(--text-h); }
+  .clientes-tabla .clientes-acciones {
+    width: 98px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
   #root .clientes-acciones button.btn-accion-app {
     padding: 6px 6px;
     font-size: 11px;
@@ -298,9 +308,17 @@ h1, h2 { color: var(--text-h); margin: 0 0 10px; font-weight: 600; }
     line-height: 1.15;
   }
   .estado-pedido {
-    padding: 3px 5px;
-    font-size: 10.5px;
+    padding: 4px 6px;
+    font-size: 11px;
+    line-height: 1.15;
   }
+}
+
+@media (max-width: 480px) {
+  .app-contenedor { padding: 12px 12px 92px; }
+  .col-importe { width: 98px; }
+  .col-acciones { width: 112px; }
+  .precio-grid { grid-template-columns: 1fr; }
 }
 
 #root .btn-pdf-presupuesto {

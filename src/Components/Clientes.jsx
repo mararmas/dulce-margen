@@ -190,7 +190,9 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
                 return (
                   <tr key={p.id}>
                     <td>
-                      <strong>{p.clienteNombre}</strong>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+                        <strong>{p.clienteNombre}</strong>
+                      </div>
                       <div className="celda-sub">
                         Fecha: {fechaMostrada} · {p.cantidadVentas || 1} venta(s)
                       </div>
@@ -202,6 +204,12 @@ function Clientes({ pedidos = [], onActualizarPedido, onBorrarPedido }) {
                           {[p.telefono, p.direccion].filter(Boolean).join(' · ')}
                         </div>
                       )}
+
+                      <div className="clientes-resumen-movil">
+                        <span><strong>Total:</strong> ${formatearMoneda(total)}</span>
+                        <span>Seña: {sena > 0 ? `$${formatearMoneda(sena)}` : 'No'}</span>
+                        <span>Falta: ${formatearMoneda(saldo)}</span>
+                      </div>
 
                       {estaCobrando && (
                         <form
