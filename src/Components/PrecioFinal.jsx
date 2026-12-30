@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { descargarPresupuestoPdf } from '../utils/presupuestoPdf';
 import { usePersistedState } from '../hooks/usePersistedState';
 import logoPatisserie from '../assets/logoPatisserie.png';
@@ -94,29 +94,43 @@ function PrecioFinal({
     ''
   );
 
-  // Reglas de precio (persistidas)
-  const [multiplicador, setMultiplicador] = usePersistedState(
-    `${prefix}:multiplicador`,
-    2
+  // Reglas de precio
+  const [manoDeObraHora, setManoDeObraHora] = usePersistedState(
+    `${prefix}:mano_de_obra_hora`,
+    8000
   );
-  const [porcentajeExtra, setPorcentajeExtra] = usePersistedState(
-    `${prefix}:porcentaje_extra`,
-    10
+  const [packaging, setPackaging] = usePersistedState(
+    `${prefix}:packaging`,
+    2500
   );
+  // Forzado en 60 (editable en el input, sin ser pisado por localStorage viejo)
+  const [porcentajeExtra, setPorcentajeExtra] = useState(60);
 
-  // Consumo eléctrico (horno / anafe) (persistidos)
+  // Consumo eléctrico (horno / anafe)
   const [potenciaKw, setPotenciaKw] = usePersistedState(
     `${prefix}:potencia_kw`,
     1.8
   );
-  const [horasUso, setHorasUso] = usePersistedState(
-    `${prefix}:horas_uso`,
-    1
-  );
-  const [precioKwh, setPrecioKwh] = usePersistedState(
-    `${prefix}:precio_kwh`,
-    150
-  );
+  // Forzado en 1 al actualizar/montar (editable en el input)
+  const [horasUso, setHorasUso] = useState(1);
+  // Forzado en 220 (editable en el input, sin ser pisado por localStorage viejo)
+  const [precioKwh, setPrecioKwh] = useState(220);
+
+  useEffect(() => {
+    try {
+      const clavesAEliminar = [
+        `${prefix}:horas_uso`,
+        `${prefix}:precio_kwh`,
+        `${prefix}:precio_kwh_v2`,
+        `${prefix}:porcentaje_extra`,
+        `${prefix}:porcentaje_extra_v2`,
+        `${prefix}:porcentaje_extra_v3`,
+      ];
+      clavesAEliminar.forEach((clave) => window.localStorage.removeItem(clave));
+    } catch {
+      // Ignorar errores de acceso a localStorage
+    }
+  }, [prefix]);
 
   const [enviando, setEnviando] = useState(false);
   const [estadoEnvio, setEstadoEnvio] = useState('');
@@ -134,10 +148,18 @@ function PrecioFinal({
     0
   );
 
-  const factorPrecio =
-    Number(multiplicador) * (1 + Number(porcentajeExtra) / 100);
+  const horasNum = Math.max(0, Number(horasUso) || 0);
+  const valorHoraNum = Math.max(0, Number(manoDeObraHora) || 0);
+  const packagingNum = Math.max(0, Number(packaging) || 0);
+  const factorExtra = 1 + (Number(porcentajeExtra) || 0) / 100;
+
+  // Electricidad (se mantiene igual)
   const costoEnergia =
-    Number(potenciaKw) * Number(horasUso) * Number(precioKwh);
+    Number(potenciaKw) * horasNum * Number(precioKwh);
+
+  // Mano de obra y packaging: una sola vez por presupuesto (no por torta)
+  const costoManoObraTotal = horasNum * valorHoraNum;
+  const costoPackagingTotal = packagingNum;
 
   const itemsDetallados = itemsPresupuesto.map((item) => {
     const costoIngUnitario = calcularCostoIngredientes(
@@ -145,14 +167,16 @@ function PrecioFinal({
       recetas,
       insumos
     );
-    const precioUnitario = (costoIngUnitario + costoEnergia) * factorPrecio;
-    const subtotal = precioUnitario * item.cantidad;
+    const subtotalBase = costoIngUnitario * item.cantidad;
+    const subtotalConExtra = subtotalBase * factorExtra;
+    const precioUnitario = subtotalConExtra / item.cantidad;
+
     return {
       torta: item.torta,
       cantidad: item.cantidad,
-      costoIngredientes: costoIngUnitario * item.cantidad,
+      costoIngredientes: subtotalBase,
       precioUnitario,
-      subtotal,
+      subtotal: subtotalConExtra,
     };
   });
 
@@ -161,13 +185,22 @@ function PrecioFinal({
     0
   );
   const costoEnergiaTotal = costoEnergia * totalUnidades;
-  const costoEstimadoTotal = costoIngredientes + costoEnergiaTotal;
-  const costoBase = costoIngredientes + costoEnergia;
-  const conMultiplicador = costoBase * Number(multiplicador);
-  const precioFinal = itemsDetallados.reduce(
+  const subtotalTortasConExtra = itemsDetallados.reduce(
     (suma, item) => suma + item.subtotal,
     0
   );
+
+  const costoEstimadoTotal =
+    costoIngredientes +
+    costoEnergiaTotal +
+    costoManoObraTotal +
+    costoPackagingTotal;
+
+  const costoBase =
+    costoIngredientes + costoEnergia + costoManoObraTotal + costoPackagingTotal;
+  const conManoObra = costoIngredientes + costoManoObraTotal;
+  const precioFinal =
+    subtotalTortasConExtra + costoManoObraTotal + costoPackagingTotal;
 
   const numeroSiguiente = generarNumeroPresupuesto(presupuestos);
 
@@ -179,6 +212,9 @@ function PrecioFinal({
     setItemsPresupuesto([]);
     setCantidadAgregar(1);
     setTortaElegida(listaTortas[0] || '');
+    setPorcentajeExtra(60);
+    setHorasUso(1);
+    setPrecioKwh(220);
     setFormularioKey((k) => k + 1);
   }
 
@@ -275,11 +311,13 @@ function PrecioFinal({
         items: itemsDetallados,
         cliente,
         reglas: {
-          multiplicador: Number(multiplicador),
+          manoDeObraHora: valorHoraNum,
+          costoManoObraTotal,
+          packaging: packagingNum,
           porcentajeExtra: Number(porcentajeExtra),
           costoEnergia,
           costoBase,
-          conMultiplicador,
+          conMultiplicador: conManoObra,
         },
         precioFinal,
         marca,
@@ -496,12 +534,24 @@ function PrecioFinal({
 
       <div className="precio-grid">
         <label className="precio-campo">
-          <span>Multiplicador (ej: 2 = x2)</span>
+          <span>Mano de obra ($/hora)</span>
           <input
             type="number"
-            step="0.1"
-            value={multiplicador}
-            onChange={(e) => setMultiplicador(e.target.value)}
+            min="0"
+            step="100"
+            value={manoDeObraHora}
+            onChange={(e) => setManoDeObraHora(e.target.value)}
+          />
+        </label>
+
+        <label className="precio-campo">
+          <span>Packaging ($)</span>
+          <input
+            type="number"
+            min="0"
+            step="100"
+            value={packaging}
+            onChange={(e) => setPackaging(e.target.value)}
           />
         </label>
 
@@ -563,6 +613,14 @@ function PrecioFinal({
                   <td>${formatearMonedaAr(item.subtotal)}</td>
                 </tr>
               ))}
+              <tr>
+                <td>Mano de obra ({horasNum} h)</td>
+                <td>${formatearMonedaAr(costoManoObraTotal)}</td>
+              </tr>
+              <tr>
+                <td>Packaging</td>
+                <td>${formatearMonedaAr(costoPackagingTotal)}</td>
+              </tr>
               <tr>
                 <td>
                   <strong>Precio total</strong>
